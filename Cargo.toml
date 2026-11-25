@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/lenkr0/feder"
+publish = false
+
+[workspace.dependencies]
+feder-core = { path = "crates/feder-core" }
+feder-win = { path = "crates/feder-win" }
+log = "0.4.35"
+serde = { version = "1.0.229", features = ["derive"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+# Pinned on purpose: windows-rs is migrating to 0.100 (see docs/PLAN.md, risk 11).
+windows-sys = "=0.61.2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

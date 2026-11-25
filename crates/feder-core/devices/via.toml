@@ -1,0 +1,16 @@
+# Keyboards with VIA raw HID (usage page 0xFF60).
+#
+# Sources and confidence: docs/research/via-mchose.md
+
+[[device]]
+id = "mchose-gx87"
+name = "MCHOSE GX87"
+short_name = "GX87"
+vendor = "MCHOSE"
+kind = "keyboard"
+family = "via"
+status = "research"
+# VID 0xFFFE is shared by many hobby keyboards, so the product string is checked as well.
+match = [{ usb = "FFFE:006F", usage_page = 0xFF60, product = "GX87" }]
+expect = ["keymap", "lighting", "battery"]
+notes = "IDs from a community VIA definition. GX87 Ultra IDs unverified. Battery via 2.4 GHz receiver: phase 10."

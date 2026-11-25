@@ -1,0 +1,28 @@
+# Bluetooth headphones.
+#
+# Battery comes from the Windows hands-free battery property; control
+# protocols (RFCOMM) are only opened while the config window is open.
+# Sources and confidence: docs/research/bluetooth.md
+
+[[device]]
+id = "sennheiser-momentum-4"
+name = "Sennheiser MOMENTUM 4"
+short_name = "Momentum 4"
+vendor = "Sennheiser"
+kind = "headset"
+family = "bluetooth"
+status = "research"
+match = [{ bt_name = "MOMENTUM 4" }]
+expect = ["battery", "noise_control"]
+
+[[device]]
+id = "earfun-free-pro-3"
+name = "EarFun Free Pro 3"
+short_name = "Free Pro 3"
+vendor = "EarFun"
+kind = "headset"
+family = "bluetooth"
+status = "research"
+match = [{ bt_name = "EarFun Free Pro 3" }]
+expect = ["battery", "noise_control", "equalizer", "gestures"]
+notes = "Battery left/right/case and the 10-band EQ come with phase 9."

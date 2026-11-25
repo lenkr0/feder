@@ -1,0 +1,66 @@
+# Logitech devices (HID++ 2.0).
+#
+# Capabilities are discovered at runtime from the device's feature table;
+# `expect` documents what the device is known to support (used by tests and
+# the README). Unknown HID++ devices still work generically.
+#
+# Sources and confidence: docs/research/logitech-hidpp.md
+# status = "research" until tested on real hardware.
+
+[[receiver]]
+usb = "046D:C547"
+name = "LIGHTSPEED Receiver (PRO X SUPERLIGHT)"
+kind = "lightspeed"
+slots = 2
+status = "research"
+
+[[receiver]]
+usb = "046D:C54D"
+name = "LIGHTSPEED Receiver (PRO X SUPERLIGHT 2)"
+kind = "lightspeed"
+slots = 2
+status = "research"
+
+[[receiver]]
+usb = "046D:C548"
+name = "Logi Bolt Receiver"
+kind = "bolt"
+slots = 6
+status = "research"
+
+[[device]]
+id = "logitech-pro-x-superlight"
+name = "PRO X SUPERLIGHT"
+short_name = "Superlight"
+vendor = "Logitech"
+kind = "mouse"
+family = "hidpp20"
+status = "research"
+match = [{ wpid = 0x4093 }, { usb = "046D:C094" }]
+expect = ["battery", "dpi", "polling_rate", "onboard_profiles"]
+notes = "Ships with receiver C547. Feature dumps show 0x1004, 0x2201, 0x8060, 0x8100."
+
+[[device]]
+id = "logitech-pro-x-superlight-2"
+name = "PRO X SUPERLIGHT 2"
+short_name = "Superlight 2"
+vendor = "Logitech"
+kind = "mouse"
+family = "hidpp20"
+status = "research"
+match = [{ wpid = 0x40A9 }, { usb = "046D:C09B" }]
+expect = ["battery", "dpi", "polling_rate", "onboard_profiles"]
+notes = "Ships with receiver C54D. Uses 0x2202 (DPI) and 0x8061 (report rate)."
+
+[[device]]
+id = "logitech-mx-keys-s"
+name = "MX Keys S"
+short_name = "MX Keys S"
+vendor = "Logitech"
+kind = "keyboard"
+family = "hidpp20"
+status = "research"
+match = [{ wpid = 0xB378 }, { bt = "046D:B378" }, { bt = "046D:B380" }]
+expect = ["battery", "backlight", "fn_lock"]
+quirks = ["fn_lock_needs_explicit_host"]
+notes = "Bolt WPID inferred. BLE collection FF43/0202 unverified. B380 = B2B variant."

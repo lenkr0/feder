@@ -1,0 +1,52 @@
+# Razer mice (HID feature reports).
+#
+# Sources and confidence: docs/research/razer.md
+# Protocol parameters (transaction IDs, timing, LEDs) are added in phase 5.
+
+[[device]]
+id = "razer-naga-v2-hyperspeed"
+name = "Razer Naga V2 HyperSpeed"
+short_name = "Naga V2 HyperSpeed"
+vendor = "Razer"
+kind = "mouse"
+family = "razer"
+status = "research"
+match = [{ usb = "1532:00B4", interface = 0 }, { bt = "068E:00B5" }]
+expect = ["battery", "dpi", "polling_rate", "button_remap", "onboard_profiles"]
+quirks = ["battery_scale_255", "no_charging_state", "status_4_means_asleep", "bluetooth_battery_only"]
+notes = "AA battery. Configuration only through the HyperSpeed dongle."
+
+[[device]]
+id = "razer-naga-x"
+name = "Razer Naga X"
+short_name = "Naga X"
+vendor = "Razer"
+kind = "mouse"
+family = "razer"
+status = "research"
+match = [{ usb = "1532:0096" }]
+expect = ["dpi", "polling_rate", "lighting", "button_remap"]
+notes = "OpenRazer addresses USB interface 3; unverified on Windows."
+
+[[device]]
+id = "razer-deathadder-essential"
+name = "Razer DeathAdder Essential"
+short_name = "DeathAdder Essential"
+vendor = "Razer"
+kind = "mouse"
+family = "razer"
+status = "research"
+match = [{ usb = "1532:006E" }, { usb = "1532:0071" }]
+expect = ["dpi", "polling_rate", "lighting"]
+notes = "0071 = White Edition. Single-colour green LEDs (logo, scroll wheel)."
+
+[[device]]
+id = "razer-deathadder-essential-2021"
+name = "Razer DeathAdder Essential (2021)"
+short_name = "DeathAdder Essential"
+vendor = "Razer"
+kind = "mouse"
+family = "razer"
+status = "research"
+match = [{ usb = "1532:0098" }]
+expect = ["dpi", "polling_rate", "lighting"]
