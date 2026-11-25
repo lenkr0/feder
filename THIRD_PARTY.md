@@ -1,0 +1,40 @@
+# Third-party code and references
+
+Feder is licensed under GPL-3.0-or-later. This file lists code taken from
+other projects and the references used for protocol facts.
+
+## Code taken from other projects
+
+None so far. Every adoption from a permissively licensed project is recorded
+here with source, license and the files it went into.
+
+## Libraries in the release binaries
+
+| Library | License | Used in |
+|---|---|---|
+| [Slint](https://slint.dev) | GPL-3.0-only (one of Slint's license options) | `feder-config` |
+| [windows-sys](https://github.com/microsoft/windows-rs) | MIT OR Apache-2.0 | all binaries |
+| [serde](https://serde.rs), [toml](https://github.com/toml-rs/toml) | MIT OR Apache-2.0 | all binaries |
+| [log](https://github.com/rust-lang/log) | MIT OR Apache-2.0 | all binaries |
+
+Because Slint is used under GPL-3.0-only, the `feder-config.exe` binary as a
+whole is distributed under GPL-3.0. Feder's own source files stay
+GPL-3.0-or-later.
+
+## Protocol references (facts only, no code)
+
+| Project | License | Used for |
+|---|---|---|
+| [Solaar](https://github.com/pwr-Solaar/Solaar) | GPL-2.0-or-later | Logitech HID++ facts |
+| [libratbag](https://github.com/libratbag/libratbag) | MIT | Logitech HID++ facts |
+| [OpenLogi](https://crates.io/crates/openlogi-hidpp) | MIT OR Apache-2.0 / 0BSD | Logitech HID++ facts |
+| Linux `hid-logitech-hidpp` | GPL-2.0-only | Logitech HID++ facts |
+| [OpenRazer](https://github.com/openrazer/openrazer) | GPL-2.0-or-later | Razer protocol facts |
+| [OpenNaga](https://github.com/Zer0codestuff/OpenNaga) | MIT | Razer Naga side buttons |
+| [secbird](https://github.com/infinityInfinite/secbird) | MIT OR Apache-2.0 | Razer on Windows |
+| [momentumctl](https://codeberg.org/galen/momentumctl) | MIT | Sennheiser protocol facts |
+| [sennheiser-desktop-client PROTOCOL.md](https://github.com/Oein/sennheiser-desktop-client) | no license | Sennheiser protocol facts |
+| [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | AGPL-3.0-or-later | EarFun protocol facts |
+| [QMK](https://github.com/qmk/qmk_firmware), [VIA](https://github.com/the-via/app) | GPL-2.0+ / GPL-3.0 | VIA protocol facts |
+
+Details and confidence levels: `docs/research/`.
