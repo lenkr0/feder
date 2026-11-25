@@ -231,7 +231,8 @@ impl Device for MockDevice {
     }
 }
 
-fn demo_specs() -> Vec<MockSpec> {
+/// The simulated devices of the demo mode (all of them, ignoring groups).
+pub fn demo_specs() -> Vec<MockSpec> {
     let every = Duration::from_secs(3);
     let battery = |start, charging| {
         Some(MockBattery {
