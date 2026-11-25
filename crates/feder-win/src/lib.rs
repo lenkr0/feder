@@ -1,0 +1,14 @@
+//! Win32 layer of Feder.
+//!
+//! Device access (HID, PnP notifications, Bluetooth) and small system
+//! services (registry, autostart, single instance, paths). Everything that
+//! needs `unsafe` Win32 calls for devices lives here, so protocol crates stay
+//! platform-independent and testable with recorded captures.
+
+pub mod autostart;
+pub mod paths;
+pub mod registry;
+pub mod single_instance;
+mod wide;
+
+pub use wide::{fill_wide, to_wide};
