@@ -238,7 +238,10 @@ mod tests {
         let now = Instant::now();
         let mut reg = Registry::new();
         reg.add_backend(
-            Box::new(MockBackend::new(vec![spec("a", discharging(50), None)], None)),
+            Box::new(MockBackend::new(
+                vec![spec("a", discharging(50), None)],
+                None,
+            )),
             now,
         );
         reg.rescan(now);

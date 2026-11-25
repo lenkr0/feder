@@ -97,8 +97,8 @@ struct RawMatch {
 }
 
 fn main() {
-    let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
-        .join("devices");
+    let dir =
+        Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("devices");
     println!("cargo:rerun-if-changed={}", dir.display());
 
     let mut files: Vec<PathBuf> = fs::read_dir(&dir)
@@ -150,7 +150,9 @@ fn generate(
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         {
-            errors.push(format!("{ctx}: id must be lowercase letters, digits and `-`"));
+            errors.push(format!(
+                "{ctx}: id must be lowercase letters, digits and `-`"
+            ));
         }
         if !ids.insert(d.id.clone()) {
             errors.push(format!("{ctx}: duplicate id"));

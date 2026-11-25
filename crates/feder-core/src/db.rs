@@ -131,7 +131,9 @@ pub fn find_bluetooth(vid: u16, pid: u16) -> Option<&'static DeviceDef> {
 /// Finds a Bluetooth device by its advertised name.
 pub fn find_bluetooth_name(name: &str) -> Option<&'static DeviceDef> {
     let name = name.to_lowercase();
-    find(|m| matches!(*m, Match::BluetoothName { prefix } if name.starts_with(&prefix.to_lowercase())))
+    find(
+        |m| matches!(*m, Match::BluetoothName { prefix } if name.starts_with(&prefix.to_lowercase())),
+    )
 }
 
 /// Looks up a receiver by VID/PID.
