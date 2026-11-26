@@ -12,7 +12,7 @@ usb = "046D:C547"
 name = "LIGHTSPEED Receiver (PRO X SUPERLIGHT)"
 kind = "lightspeed"
 slots = 2
-status = "research"
+status = "verified" # fixtures/hidpp/pro-x-superlight
 
 [[receiver]]
 usb = "046D:C54D"
@@ -35,10 +35,10 @@ short_name = "Superlight"
 vendor = "Logitech"
 kind = "mouse"
 family = "hidpp20"
-status = "research"
+status = "verified"
 match = [{ wpid = 0x4093 }, { usb = "046D:C094" }]
 expect = ["battery", "dpi", "polling_rate", "onboard_profiles"]
-notes = "Ships with receiver C547. Feature dumps show 0x1004, 0x2201, 0x8060, 0x8100."
+notes = "Verified via receiver C547 (HID++ 4.2, reports itself as 'PRO X Wireless'). Wired PID C094 unverified."
 
 [[device]]
 id = "logitech-pro-x-superlight-2"

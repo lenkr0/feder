@@ -1,0 +1,22 @@
+feder-capture 1
+vid = "046D"
+pid = "C547"
+version = "0402"
+interface = "2"
+product = "USB Receiver"
+collections = "FF00:0001/7/7/0 FF00:0002/20/20/0"
+tool = "feder-probe 0.1.0"
+recorded = "2026-11-26T20:48:01Z"
+receiver = "LIGHTSPEED Receiver (PRO X SUPERLIGHT)"
+devices = "PRO X SUPERLIGHT@01"
+---
+w  10 FF 81 00 00 00 00
+r  10 FF 81 00 00 00 00
+w  10 FF 81 02 00 00 00
+r  10 FF 81 02 00 01 00
+w  10 FF 83 B5 20 00 00
+r  11 FF 83 B5 20 09 08 40 93 11 00 02 ** ** ** ** ** ** ** **  # redacted: unknown pairing bytes
+w  10 FF 83 B5 21 00 00
+r  10 FF 8F 83 B5 09 00
+w  10 01 00 19 00 00 5B
+r  10 01 8F 00 19 08 00
