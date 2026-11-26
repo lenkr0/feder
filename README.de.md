@@ -39,7 +39,7 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 
 | Gerät | Akku im Tray | Einstellungen | Stand |
 |---|---|---|---|
-| Logitech PRO X SUPERLIGHT | ja | DPI, Abfragerate | geplant (Phase 4) |
+| Logitech PRO X SUPERLIGHT | ja | DPI, Abfragerate | erkannt und mit `feder-probe` geprüft; Tray in Phase 4 |
 | Logitech PRO X SUPERLIGHT 2 | ja | DPI, Abfragerate | geplant (Phase 4) |
 | Logitech MX Keys S | ja | Beleuchtung, Fn-Sperre | geplant (Phasen 4, 8) |
 | Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | geplant (Phasen 5–7) |
@@ -49,8 +49,8 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 | Sennheiser MOMENTUM 4 | ja | Geräuschunterdrückung | geplant (Phasen 3, 9) |
 | EarFun Free Pro 3 | ja | EQ, Gesten, Akku links/rechts/Case | geplant (Phasen 3, 9) |
 
-Dein Gerät fehlt? Eröffne ein Issue mit dem Gerätebericht aus `feder-probe`
-(kommt in Phase 2).
+Dein Gerät fehlt? Starte `feder-probe.exe report` (nur lesende Anfragen,
+Seriennummern entfernt) und häng den Bericht an ein neues Issue.
 
 ## Ausprobieren
 

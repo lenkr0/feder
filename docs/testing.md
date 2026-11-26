@@ -1,0 +1,36 @@
+# Testen am echten Gerät
+
+Entwickelt wird auf einem Entwicklungsrechner (per RDP); die Geräte hängen
+normalerweise am Hauptrechner. Es gibt zwei Wege, ein Gerät zu testen.
+
+## Weg A: Gerät am Entwicklungsrechner
+
+Dongle umstecken bzw. Bluetooth-Gerät koppeln, dann direkt testen. Schnell
+und nötig für alles, was über Lesen hinausgeht (ab Phase 6).
+
+## Weg B: Mitschnitt am Hauptrechner
+
+`feder-probe.exe` braucht keine Installation und kein Rust. Am Hauptrechner:
+
+```powershell
+.\feder-probe.exe list
+.\feder-probe.exe report 046D:C54D
+```
+
+- `list` zeigt alle HID-Schnittstellen (ohne Seriennummern).
+- `report VID:PID` schickt nur lesende Anfragen, schreibt einen Mitschnitt
+  (`.fcap`) und einen Markdown-Bericht (`.md`). Beide Dateien sind bereinigt
+  und können weitergegeben werden.
+- Schlafende Funkgeräte vorher kurz bewegen bzw. einschalten.
+
+Die `.fcap`-Datei kommt nach `fixtures/<familie>/<gerät>/` und treibt dort die
+Replay-Tests.
+
+## Checkliste pro Phase
+
+| Phase | Gerät | Weg | Was wird geprüft |
+|---|---|---|---|
+| 2 | PRO X SUPERLIGHT (Empfänger C547) | A | Mitschnitt wach und schlafend, Replay, Bereinigung — **erledigt 2026-11-26** |
+| 3 | EarFun Free Pro 3, MOMENTUM 4 | A | Akku über Windows, Verbindungswechsel |
+| 4 | PRO X SUPERLIGHT 2 (C54D), MX Keys S (Bolt C548 und Bluetooth) | A oder B | Feature-Tabellen, Akku-Events, DPI/Polling lesen |
+| 5 | Naga V2 HyperSpeed (Dongle), Naga X, DeathAdder Essential | A oder B | Feature-Reports, Akku, DPI/Polling lesen |

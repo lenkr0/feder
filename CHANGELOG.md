@@ -18,3 +18,17 @@ All notable changes to Feder are documented here. The format follows
 - Design probe of the configuration window (Slint, Fluent style), generated
   from device capabilities. Values are simulated; nothing is written to devices.
 - CI on Windows: `cargo fmt`, `cargo clippy -D warnings`, `cargo test`.
+- `feder-win`: own HID layer (enumeration grouped per USB interface,
+  overlapped I/O for all collections in one thread, feature reports) and
+  plug/unplug notifications without polling.
+- Capture files (`.fcap`): recorder, replay for tests without hardware, and a
+  read-only guard that refuses every request the protocol policy does not
+  classify as a read.
+- `feder-hidpp`: HID++ sessions (2.0 feature calls, 1.0 receiver registers),
+  read-only policy that learns feature indices, receiver pairing, feature
+  table, device name and battery (0x1004, 0x1000, 0x1001); redaction of
+  serial numbers and unit IDs in captures.
+- `feder-probe.exe`: `list`, `capture`, `report` (Markdown for GitHub issues),
+  `replay`, `redact`, `watch`.
+- First real fixtures: PRO X SUPERLIGHT on LIGHTSPEED receiver C547, awake and
+  asleep (`docs/protocols/hidpp.md`).

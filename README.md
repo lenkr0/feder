@@ -36,7 +36,7 @@ Other system tray icons*.
 
 | Device | Battery in tray | Settings | Status |
 |---|---|---|---|
-| Logitech PRO X SUPERLIGHT | yes | DPI, polling rate | planned (phase 4) |
+| Logitech PRO X SUPERLIGHT | yes | DPI, polling rate | detected and verified with `feder-probe`; tray in phase 4 |
 | Logitech PRO X SUPERLIGHT 2 | yes | DPI, polling rate | planned (phase 4) |
 | Logitech MX Keys S | yes | backlight, Fn lock | planned (phases 4, 8) |
 | Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | planned (phases 5–7) |
@@ -46,8 +46,8 @@ Other system tray icons*.
 | Sennheiser MOMENTUM 4 | yes | noise cancelling | planned (phases 3, 9) |
 | EarFun Free Pro 3 | yes | EQ, gestures, battery left/right/case | planned (phases 3, 9) |
 
-Your device is missing? Open an issue with the device report from
-`feder-probe` (coming in phase 2).
+Your device is missing? Run `feder-probe.exe report` (only reading requests,
+serial numbers removed) and attach the report to a new issue.
 
 ## Try it
 
