@@ -1,0 +1,151 @@
+//! The standard read-only inspection of a HID++ interface, used by
+//! `feder-probe` for captures and "new device" reports.
+
+use feder_core::Battery;
+use feder_core::db::{self, ReceiverKind};
+use feder_core::transport::HidTransport;
+
+use crate::features::{BATTERY_STATUS, BATTERY_VOLTAGE, UNIFIED_BATTERY};
+use crate::receiver::{self, Pairing};
+use crate::session::FeatureEntry;
+use crate::{HidppError, INDEX_SELF, Ping, Session, battery};
+
+/// Everything the probe found.
+#[derive(Clone, Debug, Default)]
+pub struct ProbeResult {
+    pub receiver: Option<ReceiverReport>,
+    pub devices: Vec<DeviceReport>,
+}
+
+/// A wireless receiver and its slots.
+#[derive(Clone, Debug)]
+pub struct ReceiverReport {
+    pub name: Option<&'static str>,
+    pub kind: ReceiverKind,
+    pub notification_flags: Option<u32>,
+    pub connected: Option<u8>,
+    pub pairings: Vec<Pairing>,
+}
+
+/// One HID++ device (paired or directly connected).
+#[derive(Clone, Debug)]
+pub struct DeviceReport {
+    pub index: u8,
+    pub wpid: Option<u16>,
+    pub db_id: Option<&'static str>,
+    pub ping: Option<Ping>,
+    pub name: Option<String>,
+    pub kind: Option<u8>,
+    pub features: Vec<FeatureEntry>,
+    pub battery: Option<Battery>,
+    pub errors: Vec<String>,
+}
+
+impl DeviceReport {
+    fn new(index: u8, wpid: Option<u16>) -> Self {
+        DeviceReport {
+            index,
+            wpid,
+            db_id: wpid.and_then(db::find_wireless).map(|d| d.id),
+            ping: None,
+            name: None,
+            kind: None,
+            features: Vec::new(),
+            battery: None,
+            errors: Vec::new(),
+        }
+    }
+}
+
+/// Runs the read-only inspection.
+///
+/// A known receiver (device database) is asked for its paired devices;
+/// everything else is treated as a directly connected device (USB cable,
+/// Bluetooth) at index 0xFF.
+pub fn run<T: HidTransport>(session: &mut Session<T>) -> ProbeResult {
+    let info = session.transport().info().clone();
+    let mut result = ProbeResult::default();
+
+    let Some(def) = db::receiver(info.vid, info.pid) else {
+        let mut device = DeviceReport::new(INDEX_SELF, None);
+        if let Some(d) = db::find_usb(info.vid, info.pid, info.interface, None, None)
+            .or_else(|| db::find_bluetooth(info.vid, info.pid))
+        {
+            device.db_id = Some(d.id);
+        }
+        inspect(session, &mut device);
+        result.devices.push(device);
+        return result;
+    };
+
+    let mut report = ReceiverReport {
+        name: Some(def.name),
+        kind: def.kind,
+        notification_flags: receiver::notification_flags(session).ok(),
+        connected: receiver::connected_count(session).ok(),
+        pairings: Vec::new(),
+    };
+    for slot in 1..=def.slots {
+        match receiver::pairing(session, def.kind, slot) {
+            Ok(Some(pairing)) => report.pairings.push(pairing),
+            Ok(None) => {}
+            Err(e) => log::debug!("slot {slot}: {e}"),
+        }
+    }
+    for pairing in &report.pairings {
+        let mut device = DeviceReport::new(pairing.slot, Some(pairing.wpid));
+        inspect(session, &mut device);
+        result.devices.push(device);
+    }
+    result.receiver = Some(report);
+    result
+}
+
+/// Ping, feature table, name and battery of one device.
+fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport) {
+    let index = device.index;
+    let note = |device: &mut DeviceReport, what: &str, e: HidppError| {
+        device.errors.push(format!("{what}: {e}"));
+    };
+    match session.ping(index) {
+        Ok(ping) => device.ping = Some(ping),
+        Err(e) => return note(device, "ping", e),
+    }
+    if !matches!(device.ping, Some(Ping::V2 { .. })) {
+        return;
+    }
+    match session.feature_table(index) {
+        Ok(table) => device.features = table,
+        Err(e) => return note(device, "feature table", e),
+    }
+    let table = device.features.clone();
+    match session.name_from_table(index, &table) {
+        Some(Ok((name, kind))) => {
+            device.name = Some(name);
+            device.kind = kind;
+        }
+        Some(Err(e)) => note(device, "name", e),
+        None => {}
+    }
+    let read = if let Some(i) = Session::<T>::find(&table, UNIFIED_BATTERY) {
+        session.call(index, i, 0, &[]).and_then(|caps| {
+            session
+                .call(index, i, 1, &[])
+                .map(|status| battery::parse_unified(Some(&caps), &status))
+        })
+    } else if let Some(i) = Session::<T>::find(&table, BATTERY_STATUS) {
+        session
+            .call(index, i, 0, &[])
+            .map(|p| battery::parse_status(&p))
+    } else if let Some(i) = Session::<T>::find(&table, BATTERY_VOLTAGE) {
+        session
+            .call(index, i, 0, &[])
+            .map(|p| battery::parse_voltage(&p))
+    } else {
+        Ok(None)
+    };
+    match read {
+        Ok(b) => device.battery = b,
+        Err(e) => note(device, "battery", e),
+    }
+}
