@@ -1004,6 +1004,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "feder-hidpp"
+version = "0.1.0"
+dependencies = [
+ "feder-core",
+ "log",
+]
+
+[[package]]
+name = "feder-probe"
+version = "0.1.0"
+dependencies = [
+ "feder-core",
+ "feder-hidpp",
+ "feder-win",
+ "log",
+]
+
+[[package]]
 name = "feder-tray"
 version = "0.1.0"
 dependencies = [
@@ -1017,6 +1035,7 @@ dependencies = [
 name = "feder-win"
 version = "0.1.0"
 dependencies = [
+ "feder-core",
  "log",
  "windows-sys 0.61.2",
 ]

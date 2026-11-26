@@ -1,0 +1,18 @@
+[package]
+name = "feder-probe"
+description = "Feder diagnostics: list HID devices, record read-only captures, create device reports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+feder-core.workspace = true
+feder-hidpp = { path = "../feder-hidpp" }
+feder-win.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

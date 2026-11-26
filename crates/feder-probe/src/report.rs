@@ -1,0 +1,231 @@
+//! Human-readable output: console summaries and Markdown reports.
+
+use std::fmt::Write as _;
+
+use feder_core::capture::Capture;
+use feder_core::db;
+use feder_core::transport::HidInfo;
+use feder_core::{Battery, ChargeState};
+use feder_hidpp::probe::{DeviceReport, ProbeResult};
+use feder_hidpp::receiver::kind_name;
+use feder_hidpp::{Ping, features};
+
+/// One line per interface, e.g. `046D:C547 mi_02  "USB Receiver"  [HID++] …`.
+pub fn interface_line(info: &HidInfo) -> String {
+    let mut line = format!("{:04X}:{:04X}", info.vid, info.pid);
+    if let Some(i) = info.interface {
+        let _ = write!(line, " mi_{i:02}");
+    }
+    if let Some(p) = &info.product {
+        let _ = write!(line, "  \"{p}\"");
+    }
+    if feder_hidpp::is_hidpp(info) {
+        line.push_str("  [HID++]");
+    }
+    if let Some(name) = database_name(info) {
+        let _ = write!(line, "  database: {name}");
+    }
+    line
+}
+
+fn database_name(info: &HidInfo) -> Option<&'static str> {
+    db::receiver(info.vid, info.pid)
+        .map(|r| r.name)
+        .or_else(|| {
+            db::find_usb(
+                info.vid,
+                info.pid,
+                info.interface,
+                None,
+                info.product.as_deref(),
+            )
+            .map(|d| d.name)
+        })
+}
+
+fn battery_text(b: &Battery) -> String {
+    let level = b
+        .percent
+        .map_or_else(|| "unknown level".to_owned(), |p| format!("{p} %"));
+    let state = match b.charge {
+        ChargeState::Discharging => "discharging",
+        ChargeState::Charging => "charging",
+        ChargeState::Full => "full",
+        ChargeState::Unknown => "state unknown",
+    };
+    format!("{level} ({state})")
+}
+
+fn ping_text(p: Option<Ping>) -> String {
+    match p {
+        Some(Ping::V2 { major, minor }) => format!("HID++ {major}.{minor}, online"),
+        Some(Ping::V1) => "HID++ 1.0".into(),
+        Some(Ping::Offline) => "offline (switched off, asleep or out of range)".into(),
+        None => "no answer".into(),
+    }
+}
+
+fn device_title(d: &DeviceReport) -> String {
+    d.db_id
+        .and_then(db::by_id)
+        .map(|def| def.name.to_owned())
+        .or_else(|| d.name.clone())
+        .unwrap_or_else(|| "unknown device".into())
+}
+
+/// Feature name plus flags (0x80 obsolete, 0x40 hidden, 0x20 internal).
+fn feature_label(id: u16, flags: u8) -> String {
+    let name = features::name(id).unwrap_or("?");
+    let marks: Vec<&str> = [(0x80, "obsolete"), (0x40, "hidden"), (0x20, "internal")]
+        .into_iter()
+        .filter(|(bit, _)| flags & bit != 0)
+        .map(|(_, mark)| mark)
+        .collect();
+    if marks.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} ({})", marks.join(", "))
+    }
+}
+
+/// Plain-text summary for the console.
+pub fn summary(info: &HidInfo, result: &ProbeResult) -> String {
+    let mut s = interface_line(info);
+    s.push('\n');
+    if let Some(r) = &result.receiver {
+        let _ = writeln!(
+            s,
+            "  Receiver ({:?}), connected devices: {}, notification flags: {}",
+            r.kind,
+            r.connected.map_or_else(|| "?".into(), |c| c.to_string()),
+            r.notification_flags
+                .map_or_else(|| "?".into(), |f| format!("0x{f:06X}")),
+        );
+        if r.pairings.is_empty() {
+            s.push_str("  No paired devices.\n");
+        }
+    }
+    for d in &result.devices {
+        let slot = if d.index == feder_hidpp::INDEX_SELF {
+            "Device".to_owned()
+        } else {
+            format!("Slot {}", d.index)
+        };
+        let wpid = d.wpid.map(|w| format!(" WPID {w:04X}")).unwrap_or_default();
+        let _ = writeln!(s, "  {slot}:{wpid} {}", device_title(d));
+        let _ = writeln!(s, "    {}", ping_text(d.ping));
+        if let Some(name) = &d.name {
+            let kind = d.kind.map(device_kind).unwrap_or("?");
+            let _ = writeln!(s, "    Name: {name} ({kind})");
+        }
+        if let Some(b) = &d.battery {
+            let _ = writeln!(s, "    Battery: {}", battery_text(b));
+        }
+        if !d.features.is_empty() {
+            let _ = writeln!(s, "    Features ({}):", d.features.len());
+            for f in &d.features {
+                let _ = writeln!(
+                    s,
+                    "      [{:02}] {:04X} v{} {}",
+                    f.index,
+                    f.id,
+                    f.version,
+                    feature_label(f.id, f.flags)
+                );
+            }
+        }
+        for e in &d.errors {
+            let _ = writeln!(s, "    ! {e}");
+        }
+    }
+    s
+}
+
+/// Device type of HID++ feature 0x0005.
+fn device_kind(kind: u8) -> &'static str {
+    match kind {
+        0 => "keyboard",
+        1 => "remote control",
+        2 => "numpad",
+        3 => "mouse",
+        4 => "touchpad",
+        5 => "trackball",
+        6 => "presenter",
+        7 => "receiver",
+        8 => "headset",
+        _ => "other",
+    }
+}
+
+/// Markdown section for one interface.
+pub fn markdown(info: &HidInfo, result: &ProbeResult, capture: &Capture) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "### `{}`\n", info.describe());
+    if let Some(p) = &info.product {
+        let _ = writeln!(s, "- Product string: {p}");
+    }
+    if let Some(name) = database_name(info) {
+        let _ = writeln!(s, "- In Feder's database: {name}");
+    }
+    if let Some(r) = &result.receiver {
+        let _ = writeln!(s, "- Receiver type: {:?}", r.kind);
+        s.push_str("\n| Slot | WPID | Kind | Device | In database |\n|---|---|---|---|---|\n");
+        for p in &r.pairings {
+            let d = result.devices.iter().find(|d| d.index == p.slot);
+            let _ = writeln!(
+                s,
+                "| {} | {:04X} | {} | {} | {} |",
+                p.slot,
+                p.wpid,
+                kind_name(p.kind),
+                d.map(device_title).unwrap_or_default(),
+                if d.and_then(|d| d.db_id).is_some() {
+                    "yes"
+                } else {
+                    "no"
+                }
+            );
+        }
+    }
+    for d in &result.devices {
+        let _ = writeln!(s, "\n#### {} (index 0x{:02X})\n", device_title(d), d.index);
+        let _ = writeln!(s, "- Status: {}", ping_text(d.ping));
+        if let Some(name) = &d.name {
+            let _ = writeln!(s, "- Name reported by the device: {name}");
+        }
+        if let Some(b) = &d.battery {
+            let _ = writeln!(s, "- Battery: {}", battery_text(b));
+        }
+        for e in &d.errors {
+            let _ = writeln!(s, "- Error: {e}");
+        }
+        if !d.features.is_empty() {
+            s.push_str("\n| Index | Feature | Name | Version |\n|---|---|---|---|\n");
+            for f in &d.features {
+                let _ = writeln!(
+                    s,
+                    "| {} | 0x{:04X} | {} | {} |",
+                    f.index,
+                    f.id,
+                    feature_label(f.id, f.flags),
+                    f.version
+                );
+            }
+        }
+    }
+    s.push_str(
+        "\n<details><summary>Capture (read-only, unique IDs removed)</summary>\n\n```text\n",
+    );
+    s.push_str(&capture.to_text());
+    s.push_str("```\n\n</details>\n\n");
+    s
+}
+
+/// Complete report with a short system header.
+pub fn document(body: &str) -> String {
+    let windows = feder_win::registry::windows_version().unwrap_or_else(|| "Windows ?".into());
+    format!(
+        "## Feder device report\n\n- Feder: {}\n- System: {windows}\n\n{body}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
