@@ -12,9 +12,11 @@
 
 pub mod battery;
 pub mod capability;
+pub mod capture;
 pub mod db;
 pub mod device;
 pub mod error;
+pub mod guard;
 pub mod logging;
 pub mod mock;
 pub mod registry;
