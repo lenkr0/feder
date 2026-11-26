@@ -1,5 +1,5 @@
-//! Minimal registry access. Only `HKEY_CURRENT_USER` is used: Feder never
-//! needs admin rights.
+//! Minimal registry access. Writes go to `HKEY_CURRENT_USER` only: Feder
+//! never needs admin rights. The only machine-wide read is the Windows version.
 
 use std::ffi::c_void;
 use std::io;
@@ -7,11 +7,68 @@ use std::ptr;
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
+    RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 
 use crate::to_wide;
+
+/// Windows version for bug reports, e.g. "Windows 10.0.26100 (24H2)".
+pub fn windows_version() -> Option<String> {
+    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = read_string_in(HKEY_LOCAL_MACHINE, KEY, "CurrentBuild")?;
+    let display = read_string_in(HKEY_LOCAL_MACHINE, KEY, "DisplayVersion");
+    let major = read_dword_in(HKEY_LOCAL_MACHINE, KEY, "CurrentMajorVersionNumber").unwrap_or(10);
+    let minor = read_dword_in(HKEY_LOCAL_MACHINE, KEY, "CurrentMinorVersionNumber").unwrap_or(0);
+    Some(match display {
+        Some(d) => format!("Windows {major}.{minor}.{build} ({d})"),
+        None => format!("Windows {major}.{minor}.{build}"),
+    })
+}
+
+fn read_dword_in(root: HKEY, subkey: &str, value: &str) -> Option<u32> {
+    let subkey = to_wide(subkey);
+    let value = to_wide(value);
+    let mut data: u32 = 0;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: all pointers are valid for the call; `size` matches `data`.
+    let rc = unsafe {
+        RegGetValueW(
+            root,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            ptr::null_mut(),
+            (&raw mut data).cast::<c_void>(),
+            &mut size,
+        )
+    };
+    (rc == ERROR_SUCCESS).then_some(data)
+}
+
+fn read_string_in(root: HKEY, subkey: &str, value: &str) -> Option<String> {
+    let subkey = to_wide(subkey);
+    let value = to_wide(value);
+    let mut buf = [0u16; 256];
+    let mut size = (buf.len() * 2) as u32;
+    // SAFETY: `buf` holds `size` bytes.
+    let rc = unsafe {
+        RegGetValueW(
+            root,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            ptr::null_mut(),
+            buf.as_mut_ptr().cast::<c_void>(),
+            &mut size,
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
 
 /// Reads a `REG_DWORD` value below `HKEY_CURRENT_USER`.
 pub fn read_dword(subkey: &str, value: &str) -> Option<u32> {

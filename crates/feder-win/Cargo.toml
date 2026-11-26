@@ -9,13 +9,19 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+feder-core.workspace = true
 log.workspace = true
 
 [dependencies.windows-sys]
 workspace = true
 features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
     "Win32_System_Registry",
     "Win32_System_Threading",
 ]

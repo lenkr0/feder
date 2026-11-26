@@ -6,9 +6,11 @@
 //! platform-independent and testable with recorded captures.
 
 pub mod autostart;
+pub mod hid;
 pub mod paths;
 pub mod registry;
 pub mod single_instance;
+pub mod watch;
 mod wide;
 
 pub use wide::{fill_wide, to_wide};
