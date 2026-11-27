@@ -444,7 +444,7 @@ Jede Phase endet mit: läuft, getestet, `fmt`/`clippy`/`test` grün, kurzer Beri
 
 | # | Risiko | Auswirkung | Gegenmaßnahme |
 |---|---|---|---|
-| 1 | Logitech-Onboard-Modus: DPI und Polling lassen sich nicht ohne Flash-Schreiben dauerhaft setzen | Einstellungen gehen beim Neustart der Maus verloren | Entscheidung in Phase 6. Bis dahin nur lesen. Flash nur mit Backup, CRC-Prüfung und Rückfrage. |
+| 1 | Logitech-Onboard-Modus: DPI und Polling lassen sich nicht ohne Flash-Schreiben dauerhaft setzen | Einstellungen gehen beim Neustart der Maus verloren | Entschieden: Onboard-Profil im Flash. Flash nur mit Backup des ganzen Sektors, CRC-Prüfung, Rücklesen und Rückfrage. |
 | 2 | Parallele HID-Clients (G HUB, Options+, `logi_lamparray_service`, Synapse) | Antworten werden vertauscht, Einstellungen überschrieben | Eigene Software-IDs, strenge Antwortprüfung, Konflikterkennung mit Hinweis |
 | 3 | Razer unter Windows: Zero-Access-Handle, Interface der Naga X (MI_03?), Synapse-Filtertreiber | Feature-Reports scheitern | Früher Test in Phase 5; DB-Felder für Interface und txid; Probe probiert txids durch |
 | 4 | Akku-Abfrage der Naga V2 HS weckt die Maus eventuell auf | Höherer Akkuverbrauch | Intervall einstellbar, Status 4 respektieren, Verhalten messen |
@@ -470,5 +470,5 @@ Jede Phase endet mit: läuft, getestet, `fmt`/`clippy`/`test` grün, kurzer Beri
 | GUI | Slint, vorbehaltlich der Designprobe in Phase 1 |
 | Zusätzliche Crates | `feder-win` und `feder-probe` (dritte Exe im Release-ZIP) |
 | Repo | zuerst privat, öffentlich mit v0.1.0; Anlegen, Öffentlichmachen und erster Push jeweils nach Rückfrage |
-| Logitech-Persistenz (Risiko 1) | offen, Entscheidung in Phase 6 |
+| Logitech-Persistenz (Risiko 1) | **Onboard-Profil im Flash** (entschieden 2026-11-27): Feder ändert DPI-Stufen und Abfragerate im aktiven Onboard-Profil, mit Sicherung des ganzen Sektors, CRC-Prüfung, Rücklesen und Wiederherstellen. Der Daemon bleibt rein lesend. Format nach libratbag (MIT). |
 | Renderer (Software oder Skia) | offen, Entscheidung mit der Designprobe |
