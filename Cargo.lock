@@ -1040,20 +1040,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "feder-razer"
-version = "0.1.0"
-dependencies = [
- "feder-core",
- "log",
-]
-
-[[package]]
 name = "feder-tray"
 version = "0.1.0"
 dependencies = [
  "feder-bt",
  "feder-core",
  "feder-hidpp",
+ "feder-razer",
  "feder-win",
  "log",
  "windows-sys 0.61.2",

@@ -15,6 +15,7 @@ use feder_bt::BtBackend;
 use feder_core::mock::MockBackend;
 use feder_core::{Battery, DeviceId, Family, Registry, RegistryEvent, Settings};
 use feder_hidpp::backend::HidppBackend;
+use feder_razer::backend::RazerBackend;
 use feder_win::autostart;
 use feder_win::bt::BtWatcher;
 use feder_win::hid::WinHidProvider;
@@ -267,6 +268,7 @@ impl App {
         let mut events = self.registry.rescan(now);
         events.extend(self.registry.refresh(Family::Bluetooth, now));
         events.extend(self.registry.refresh(Family::HidPp, now));
+        events.extend(self.registry.refresh(Family::Razer, now));
         log::info!("device notification: {} changes", events.len());
         self.process(&events);
     }
@@ -617,18 +619,20 @@ fn notifier(hwnd: HWND) -> Arc<dyn Fn() + Send + Sync> {
 }
 
 /// The device backends: simulated devices in demo mode, otherwise
-/// Bluetooth headphones and Logitech HID++ devices.
+/// Bluetooth headphones, Logitech HID++ devices and Razer mice.
 fn build_registry(hwnd: HWND, demo: bool) -> Registry {
     let mut registry = Registry::new();
     let now = Instant::now();
     if demo {
         registry.add_backend(Box::new(MockBackend::demo()), now);
     } else {
+        let provider = Arc::new(WinHidProvider);
         registry.add_backend(Box::new(BtBackend::windows()), now);
         registry.add_backend(
-            Box::new(HidppBackend::new(Arc::new(WinHidProvider), notifier(hwnd))),
+            Box::new(HidppBackend::new(provider.clone(), notifier(hwnd))),
             now,
         );
+        registry.add_backend(Box::new(RazerBackend::new(provider)), now);
     }
     registry
 }
