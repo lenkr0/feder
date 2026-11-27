@@ -27,4 +27,5 @@ properties: connected flag and battery.
 | Earbuds into the case | Device removed in the tray within about a second (13:39:27). |
 | Earbuds out of the case | Device back (13:39:39). |
 | MOMENTUM 4 switched off, EarFun connected | Removed 13:44:50, EarFun added 13:45:01. |
-| Battery level changes | Not observed yet (the level only changes in 10 % steps). The tray re-reads Windows' cached value every 3 minutes as a fallback; the log (`battery of …`, `device notification: …`) shows whether a change arrived through a notification. |
+| Battery level changes | **Reported immediately** (13:56:32–13:56:58: four notifications, each followed by a new level). The 3-minute re-read is only a fallback. |
+| EarFun level alternates | Within seconds the EarFun reported 100, 90, 100, 90 % — most likely the left and right earbud taking turns. Feder shows the lowest level of the last 2 minutes (`feder_bt::SMOOTHING_WINDOW`); after that change the tray stayed at 90 %. |
