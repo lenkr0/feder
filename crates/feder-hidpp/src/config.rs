@@ -1,0 +1,404 @@
+//! Logitech mice in the configuration window: DPI stages, default stage and
+//! report rate, stored in the active onboard profile (flash).
+//!
+//! A plan rewrites the whole active profile sector: the bytes read from the
+//! mouse with only these fields changed and a new CRC. After writing, the
+//! sector is read back and compared byte for byte. The backup keeps the
+//! original sector image, so a restore writes back exactly what was there.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use feder_core::db;
+use feder_core::guard::{WriteGate, hex};
+use feder_core::transport::{HidProvider, HidTransport, OpenMode};
+use feder_core::write::{
+    Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
+};
+use feder_core::{
+    Battery, Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result,
+};
+
+use crate::features::ONBOARD_PROFILES;
+use crate::onboard::{self, Layout, OnboardInfo, ProfileValues};
+use crate::probe::{self, DeviceReport, Options};
+use crate::settings::DpiInfo;
+use crate::{
+    HidppError, HidppPolicy, INDEX_SELF, SWID_CONFIG, Session, is_hidpp, is_hidpp_collection,
+};
+
+type Shared = Arc<Mutex<Session<WriteGate<Box<dyn HidTransport>>>>>;
+
+/// Timeout for each report of a flash write (the end packet erases and
+/// programs the sector).
+const WRITE_TIMEOUT: Duration = Duration::from_secs(3);
+/// DPI step offered when the sensor has several ranges.
+const DEFAULT_DPI_STEP: u32 = 50;
+
+/// Profile layouts whose writing was verified on a real mouse. The extended
+/// layout (PRO X SUPERLIGHT 2) is only read until a capture of it confirms
+/// the research (which byte holds the wireless report rate).
+fn writable(layout: Layout) -> bool {
+    layout == Layout::Base
+}
+
+fn not_verified() -> Error {
+    Error::Refused(
+        "Schreiben ist für das Profilformat dieser Maus noch nicht am Gerät geprüft; Feder zeigt die Werte vorerst nur an.".into(),
+    )
+}
+
+/// Key of a backup's raw sector image.
+fn raw_key(sector: u16) -> String {
+    format!("sector {sector:04X}")
+}
+
+/// Opens every HID++ interface and returns the mice whose active onboard
+/// profile Feder can edit.
+pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
+    let Ok(candidates) = provider.list() else {
+        return Vec::new();
+    };
+    let mut devices: Vec<Box<dyn ConfigDevice>> = Vec::new();
+    for c in candidates.into_iter().filter(|c| is_hidpp(&c.info)) {
+        let transport = match provider.open(&c.key, OpenMode::ReadWrite, &is_hidpp_collection) {
+            Ok(t) => t,
+            Err(e) => {
+                log::warn!("cannot open HID++ interface {}: {e}", c.info.describe());
+                continue;
+            }
+        };
+        let receiver = db::receiver(c.info.vid, c.info.pid).is_some();
+        let gate = WriteGate::new(transport, Box::new(HidppPolicy::new(SWID_CONFIG)));
+        let mut session = Session::new(gate, SWID_CONFIG);
+        let result = probe::run_with(
+            &mut session,
+            Options {
+                settings: true,
+                onboard: true,
+            },
+        );
+        let shared: Shared = Arc::new(Mutex::new(session));
+        for report in result.devices {
+            match HidppConfig::new(&c.key, receiver, report, shared.clone()) {
+                Some(device) => devices.push(Box::new(device)),
+                None => continue,
+            }
+        }
+    }
+    devices
+}
+
+/// A Logitech mouse with an editable onboard profile.
+pub struct HidppConfig {
+    info: DeviceInfo,
+    capabilities: Vec<Capability>,
+    battery: Option<Battery>,
+    dpi: DpiInfo,
+    onboard: OnboardInfo,
+    layout: Layout,
+    dev: u8,
+    feature: u8,
+    session: Shared,
+}
+
+impl std::fmt::Debug for HidppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HidppConfig")
+            .field("info", &self.info)
+            .field("onboard", &self.onboard)
+            .finish_non_exhaustive()
+    }
+}
+
+impl HidppConfig {
+    /// Builds the device from a probe report, or `None` if Feder cannot edit
+    /// it (no onboard profiles, unknown layout, no DPI or rate feature).
+    fn new(key: &str, receiver: bool, report: DeviceReport, session: Shared) -> Option<Self> {
+        let onboard = report.onboard.as_ref()?;
+        let layout = onboard.info.layout()?;
+        let dpi = report.dpi.clone()?;
+        let rate = report.rate.clone()?;
+        let feature = Session::<Box<dyn HidTransport>>::find(&report.features, ONBOARD_PROFILES)?;
+        let def = report
+            .wpid
+            .and_then(db::find_wireless)
+            .or_else(|| report.db_id.and_then(db::by_id));
+        let name = def
+            .map(|d| d.name.to_owned())
+            .or_else(|| report.name.clone())?;
+        let step = match dpi.ranges.as_slice() {
+            [single] => u32::from(single.step.max(1)),
+            _ => DEFAULT_DPI_STEP,
+        };
+        Some(HidppConfig {
+            info: DeviceInfo {
+                id: DeviceId::new(format!("hidpp:{key}:{:02X}", report.index)),
+                short_name: def.map_or_else(|| name.clone(), |d| d.short_name.to_owned()),
+                name,
+                kind: def.map_or(DeviceKind::Mouse, |d| d.kind),
+                family: Family::HidPp,
+                connection: if receiver && report.index != INDEX_SELF {
+                    Connection::Receiver
+                } else {
+                    Connection::Usb
+                },
+                db_id: def.map(|d| d.id),
+            },
+            capabilities: vec![
+                Capability::Dpi {
+                    min: u32::from(dpi.min),
+                    max: u32::from(dpi.max),
+                    step,
+                    max_stages: onboard::STAGES as u8,
+                },
+                Capability::PollingRate {
+                    rates_hz: rate.supported_hz.clone(),
+                },
+            ],
+            battery: report.battery,
+            dpi,
+            onboard: onboard.info,
+            layout,
+            dev: report.index,
+            feature,
+            session,
+        })
+    }
+
+    fn session(&self) -> MutexGuard<'_, Session<WriteGate<Box<dyn HidTransport>>>> {
+        self.session.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The active profile sector and its content. Fails if the mouse runs a
+    /// ROM profile or the sector's CRC is wrong.
+    fn active_sector(&self) -> Result<(u16, Vec<u8>)> {
+        let mut session = self.session();
+        let sector = onboard::current_profile(&mut session, self.dev, self.feature).map_err(err)?;
+        if !self.onboard.is_user_profile(sector) {
+            return Err(Error::Unsupported);
+        }
+        let data = onboard::read_sector(
+            &mut session,
+            self.dev,
+            self.feature,
+            sector,
+            self.onboard.sector_size,
+        )
+        .map_err(err)?;
+        if !onboard::crc_ok(&data) {
+            return Err(Error::InvalidData(format!(
+                "profile sector {sector:#06X} has an invalid CRC; Feder leaves it alone"
+            )));
+        }
+        Ok((sector, data))
+    }
+
+    fn settings_of(&self, data: &[u8]) -> Result<DeviceSettings> {
+        let values = onboard::decode(self.layout, data).map_err(Error::InvalidData)?;
+        Ok(DeviceSettings {
+            dpi: Some(DpiConfig {
+                stages: values.dpi_stages.iter().map(|&v| u32::from(v)).collect(),
+                active: values.default_stage,
+            }),
+            polling_hz: Some(values.rate_hz),
+        })
+    }
+
+    /// Nearest DPI value the sensor accepts.
+    fn legal_dpi(&self, wanted: u32) -> u16 {
+        let wanted = wanted.clamp(u32::from(self.dpi.min), u32::from(self.dpi.max));
+        let mut best: Option<u32> = None;
+        let mut consider = |v: u32| {
+            if best.is_none_or(|b| v.abs_diff(wanted) < b.abs_diff(wanted)) {
+                best = Some(v);
+            }
+        };
+        for r in &self.dpi.ranges {
+            let (from, to, step) = (u32::from(r.from), u32::from(r.to), u32::from(r.step.max(1)));
+            if (from..=to).contains(&wanted) {
+                let below = from + (wanted - from) / step * step;
+                consider(below);
+                if below + step <= to {
+                    consider(below + step);
+                }
+            } else {
+                consider(from);
+                consider(to);
+            }
+        }
+        for &v in &self.dpi.values {
+            consider(u32::from(v));
+        }
+        best.unwrap_or(wanted) as u16
+    }
+
+    fn plan_image(&self, sector: u16, current: &[u8], image: Vec<u8>) -> Result<WritePlan> {
+        let before = self.settings_of(current)?;
+        let after = self.settings_of(&image)?;
+        let steps: Vec<WriteStep> = if image == current {
+            Vec::new()
+        } else {
+            onboard::write_reports(self.dev, self.feature, SWID_CONFIG, sector, &image)
+                .into_iter()
+                .map(|(label, report)| WriteStep { label, report })
+                .collect()
+        };
+        Ok(WritePlan::new(before, after, steps, Storage::Flash).with_note(format!(
+            "Feder schreibt nur Profil {} neu (DPI-Stufen, Startstufe, Abfragerate); Tastenbelegung und alle anderen Bytes bleiben, wie sie sind. Verzeichnis und Werksprofil werden nie beschrieben.",
+            sector
+        )))
+    }
+}
+
+fn err(e: HidppError) -> Error {
+    e.into()
+}
+
+impl ConfigDevice for HidppConfig {
+    fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+
+    fn capabilities(&self) -> &[Capability] {
+        &self.capabilities
+    }
+
+    fn battery(&mut self) -> Option<Battery> {
+        self.battery
+    }
+
+    fn read_settings(&mut self) -> Result<DeviceSettings> {
+        let (_, data) = self.active_sector()?;
+        self.settings_of(&data)
+    }
+
+    fn backup(&mut self) -> Result<Backup> {
+        let (sector, data) = self.active_sector()?;
+        let mut backup = Backup::new(&self.info, self.settings_of(&data)?);
+        backup.raw.insert(raw_key(sector), hex(&data));
+        Ok(backup)
+    }
+
+    fn plan(&mut self, wanted: &DeviceSettings) -> Result<WritePlan> {
+        wanted.validate(&self.capabilities)?;
+        if !writable(self.layout) {
+            return Err(not_verified());
+        }
+        let (sector, current) = self.active_sector()?;
+        let old = onboard::decode(self.layout, &current).map_err(Error::InvalidData)?;
+        let values = ProfileValues {
+            dpi_stages: match &wanted.dpi {
+                Some(d) => d.stages.iter().map(|&v| self.legal_dpi(v)).collect(),
+                None => old.dpi_stages.clone(),
+            },
+            default_stage: wanted.dpi.as_ref().map_or(old.default_stage, |d| d.active),
+            rate_hz: wanted.polling_hz.unwrap_or(old.rate_hz),
+        };
+        let image = onboard::encode(self.layout, &current, &values).map_err(Error::InvalidData)?;
+        self.plan_image(sector, &current, image)
+    }
+
+    fn plan_restore(&mut self, backup: &Backup) -> Result<WritePlan> {
+        if !writable(self.layout) {
+            return Err(not_verified());
+        }
+        if Some(backup.device.as_str()) != self.info.db_id {
+            return Err(Error::InvalidData(format!(
+                "backup of {} does not fit {}",
+                backup.name, self.info.name
+            )));
+        }
+        let (sector, current) = self.active_sector()?;
+        let image = backup
+            .raw
+            .get(&raw_key(sector))
+            .map(|h| parse_hex(h))
+            .transpose()?
+            .ok_or_else(|| {
+                Error::InvalidData(format!(
+                    "the backup holds no image of the active profile {sector:#06X}"
+                ))
+            })?;
+        if image.len() != current.len() || !onboard::crc_ok(&image) {
+            return Err(Error::InvalidData("the backup image is damaged".into()));
+        }
+        Ok(self.plan_image(sector, &current, image)?.with_note(format!(
+            "Stellt die Sicherung vom {} wieder her.",
+            backup.created
+        )))
+    }
+
+    fn execute(&mut self, plan: &WritePlan, consent: &WriteConsent) -> Result<DeviceSettings> {
+        if !consent.covers(plan) {
+            return Err(Error::Refused(
+                "the confirmation is for another plan".into(),
+            ));
+        }
+        if !writable(self.layout) {
+            return Err(not_verified());
+        }
+        // The image is exactly the data the plan sends.
+        let size = usize::from(self.onboard.sector_size);
+        let mut expected: Vec<u8> = plan
+            .steps
+            .iter()
+            .filter(|s| s.report.len() > 4 && s.report[3] >> 4 == 7)
+            .flat_map(|s| s.report[4..].iter().copied())
+            .collect();
+        expected.truncate(size);
+        if expected.len() != size || !onboard::crc_ok(&expected) {
+            return Err(Error::Refused(
+                "the plan does not hold a complete sector".into(),
+            ));
+        }
+        let result = {
+            let mut session = self.session();
+            session.set_timeout(WRITE_TIMEOUT);
+            session.transport().arm(consent);
+            let mut result = Ok(());
+            for step in &plan.steps {
+                if let Err(e) = session.call_report(&step.report) {
+                    result = Err(Error::Protocol(format!("{}: {e}", step.label)));
+                    break;
+                }
+            }
+            session.transport().disarm();
+            result
+        };
+        result?;
+        let (_, read) = self.active_sector()?;
+        if read != expected {
+            let differs = read.iter().zip(&expected).filter(|(a, b)| a != b).count();
+            return Err(Error::Protocol(format!(
+                "the profile read back differs from what was written in {differs} bytes"
+            )));
+        }
+        self.settings_of(&read)
+    }
+}
+
+fn parse_hex(text: &str) -> Result<Vec<u8>> {
+    text.split_whitespace()
+        .map(|b| u8::from_str_radix(b, 16))
+        .collect::<std::result::Result<Vec<u8>, _>>()
+        .map_err(|e| Error::InvalidData(format!("backup image: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_verified_layouts_are_written() {
+        assert!(writable(Layout::Base));
+        assert!(!writable(Layout::Extended));
+    }
+
+    #[test]
+    fn hex_round_trip() {
+        let bytes = vec![0x00, 0x1F, 0xFF, 0x80];
+        assert_eq!(parse_hex(&hex(&bytes)).unwrap(), bytes);
+        assert!(parse_hex("zz").is_err());
+    }
+}

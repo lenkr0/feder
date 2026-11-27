@@ -269,9 +269,10 @@ impl ConfigDevice for RazerConfig {
                 backup.name, self.info.name
             )));
         }
-        Ok(self
-            .plan_to(&backup.settings)?
-            .with_note(format!("Restores the backup from {}", backup.created)))
+        Ok(self.plan_to(&backup.settings)?.with_note(format!(
+            "Stellt die Sicherung vom {} wieder her.",
+            backup.created
+        )))
     }
 
     fn execute(&mut self, plan: &WritePlan, consent: &WriteConsent) -> Result<DeviceSettings> {

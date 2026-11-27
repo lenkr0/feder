@@ -148,6 +148,7 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
             Command::Load => {
                 pending = None;
                 devices = feder_razer::config::find(&provider);
+                devices.extend(feder_hidpp::config::find(&provider));
                 let views = devices
                     .iter_mut()
                     .map(|d| view_of(&dir, d.as_mut()))

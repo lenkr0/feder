@@ -1,5 +1,5 @@
 //! Replays real captures of a PRO X SUPERLIGHT on its LIGHTSPEED receiver
-//! (046D:C547), recorded with `feder-probe` on 2026-11-26.
+//! (046D:C547), recorded with `feder-probe` on 2026-11-26 and 2026-11-27.
 
 use feder_core::capture::{Capture, Replay};
 use feder_core::guard::ReadOnly;
@@ -18,20 +18,47 @@ fn load(name: &str) -> Capture {
 
 /// Runs the probe through the read-only guard, as `feder-probe` does. If the
 /// policy refused any recorded request, the probe would report errors.
-fn probe_fixture(name: &str) -> (ProbeResult, usize) {
+fn probe_fixture_with(name: &str, options: Options) -> (ProbeResult, usize) {
     let replay = Replay::new(&load(name)).unwrap();
     let guarded = ReadOnly::new(replay, Box::new(HidppPolicy::new(SWID_PROBE)));
     let mut session = Session::new(guarded, SWID_PROBE);
-    // Recorded before the probe read DPI and report rate.
-    let result = probe::run_with(
-        &mut session,
+    let result = probe::run_with(&mut session, options);
+    let left = session.into_inner().into_inner().remaining();
+    (result, left)
+}
+
+/// The first captures were recorded before the probe read DPI, report rate
+/// and the onboard profiles.
+fn probe_fixture(name: &str) -> (ProbeResult, usize) {
+    probe_fixture_with(
+        name,
         Options {
             settings: false,
             onboard: false,
         },
-    );
-    let left = session.into_inner().into_inner().remaining();
-    (result, left)
+    )
+}
+
+#[test]
+fn onboard_profile_is_read_and_decoded() {
+    // Recorded 2026-11-27 with the full probe.
+    let (result, left) = probe_fixture_with("receiver-c547-onboard.fcap", Options::default());
+    assert_eq!(left, 0, "all recorded events must be used");
+    let mouse = &result.devices[0];
+    assert!(mouse.errors.is_empty(), "{:?}", mouse.errors);
+    assert_eq!(mouse.dpi.as_ref().map(|d| d.current), Some(1700));
+    let onboard = mouse.onboard.as_ref().expect("onboard profiles");
+    assert_eq!(onboard.info.format, 4);
+    assert_eq!(onboard.info.profiles, 5);
+    assert_eq!(onboard.info.sector_size, 255);
+    assert_eq!(onboard.active, 0x0001);
+    assert!(feder_hidpp::onboard::crc_ok(&onboard.directory));
+    assert!(feder_hidpp::onboard::crc_ok(&onboard.profile));
+    let values = onboard.values.as_ref().unwrap();
+    assert_eq!(values.dpi_stages, [1600, 1650, 1700, 3200, 6400]);
+    // The default stage is the DPI the mouse runs with.
+    assert_eq!(values.dpi_stages[values.default_stage], 1700);
+    assert_eq!(values.rate_hz, 1000);
 }
 
 #[test]

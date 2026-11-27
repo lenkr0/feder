@@ -178,7 +178,7 @@ fn restoring_a_backup_plans_the_old_values() {
     let plan = device.plan_restore(&backup).unwrap();
     assert_eq!(plan.after, old);
     assert_eq!(plan.steps.len(), 3);
-    assert!(plan.notes[0].contains("Restores the backup"));
+    assert!(plan.notes[0].contains("Stellt die Sicherung"));
 
     let mut foreign = backup.clone();
     foreign.device = "razer-deathadder-essential".into();

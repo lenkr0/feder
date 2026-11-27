@@ -11,6 +11,7 @@
 
 pub mod backend;
 pub mod battery;
+pub mod config;
 mod error;
 pub mod features;
 pub mod onboard;
