@@ -22,6 +22,9 @@ pub fn interface_line(info: &HidInfo) -> String {
     if feder_hidpp::is_hidpp(info) {
         line.push_str("  [HID++]");
     }
+    if feder_razer::is_razer(info) {
+        line.push_str("  [Razer]");
+    }
     if let Some(name) = database_name(info) {
         let _ = write!(line, "  database: {name}");
     }
@@ -201,6 +204,109 @@ fn settings_lines(d: &DeviceReport) -> Vec<String> {
         lines.push(format!("Profile mode: {mode:?}"));
     }
     lines
+}
+
+/// Text lines describing what the Razer probe found.
+fn razer_lines(r: &feder_razer::probe::RazerReport) -> Vec<String> {
+    let mut lines = Vec::new();
+    match r.txid {
+        Some(t) => lines.push(format!("Transaction ID: 0x{t:02X}")),
+        None => lines.push("No answer to any transaction ID".into()),
+    }
+    if let Some((major, minor)) = r.firmware {
+        lines.push(format!("Firmware: {major}.{minor}"));
+    }
+    if let Some(mode) = r.device_mode {
+        let name = match mode {
+            0x00 => "normal",
+            0x03 => "driver",
+            _ => "other",
+        };
+        lines.push(format!("Device mode: {name} (0x{mode:02X})"));
+    }
+    if let (Some(b), Some(raw)) = (&r.battery, r.battery_raw) {
+        lines.push(format!("Battery: {} (raw {raw})", battery_text(b)));
+    }
+    if let Some(c) = r.charging {
+        lines.push(format!("Charging: {}", if c { "yes" } else { "no" }));
+    }
+    if let Some((x, y)) = r.dpi {
+        lines.push(format!("DPI: {x} x {y}"));
+    }
+    if let Some((active, stages)) = &r.dpi_stages {
+        let list: Vec<String> = stages
+            .iter()
+            .map(|(x, y)| {
+                if x == y {
+                    x.to_string()
+                } else {
+                    format!("{x}x{y}")
+                }
+            })
+            .collect();
+        lines.push(format!(
+            "DPI stages: {} (active: {active})",
+            list.join(", ")
+        ));
+    }
+    if let Some(hz) = r.polling_hz {
+        lines.push(format!("Polling rate: {hz} Hz"));
+    }
+    if let Some(s) = r.idle_seconds {
+        lines.push(format!("Sleep after: {s} s"));
+    }
+    if let Some(raw) = r.low_battery_raw {
+        // Known settable range 0x0C..=0x3F (about 5-25 %); 0xFF seen as "not set".
+        let meaning = if (0x0C..=0x3F).contains(&raw) {
+            format!(" (~{} %)", feder_razer::battery_percent(raw))
+        } else {
+            " (not set)".to_owned()
+        };
+        lines.push(format!("Low-battery threshold: raw {raw}{meaning}"));
+    }
+    if !r.unsupported.is_empty() {
+        lines.push(format!("Not supported: {}", r.unsupported.join(", ")));
+    }
+    lines
+}
+
+/// Plain-text summary of a Razer device.
+pub fn razer_summary(info: &HidInfo, r: &feder_razer::probe::RazerReport) -> String {
+    let mut s = interface_line(info);
+    s.push('\n');
+    for line in razer_lines(r) {
+        let _ = writeln!(s, "  {line}");
+    }
+    for e in &r.errors {
+        let _ = writeln!(s, "  ! {e}");
+    }
+    s
+}
+
+/// Markdown section of a Razer device.
+pub fn razer_markdown(
+    info: &HidInfo,
+    r: &feder_razer::probe::RazerReport,
+    capture: &Capture,
+) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "### `{}`\n", info.describe());
+    if let Some(p) = &info.product {
+        let _ = writeln!(s, "- Product string: {p}");
+    }
+    if let Some(name) = r.db_id.and_then(db::by_id).map(|d| d.name) {
+        let _ = writeln!(s, "- In Feder's database: {name}");
+    }
+    for line in razer_lines(r) {
+        let _ = writeln!(s, "- {line}");
+    }
+    for e in &r.errors {
+        let _ = writeln!(s, "- Error: {e}");
+    }
+    s.push_str("\n<details><summary>Capture (read-only)</summary>\n\n```text\n");
+    s.push_str(&capture.to_text());
+    s.push_str("```\n\n</details>\n\n");
+    s
 }
 
 /// Device type of HID++ feature 0x0005.

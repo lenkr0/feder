@@ -1026,7 +1026,16 @@ version = "0.1.0"
 dependencies = [
  "feder-core",
  "feder-hidpp",
+ "feder-razer",
  "feder-win",
+ "log",
+]
+
+[[package]]
+name = "feder-razer"
+version = "0.1.0"
+dependencies = [
+ "feder-core",
  "log",
 ]
 

@@ -36,7 +36,7 @@ USAGE:
     feder-probe watch                    Show devices being plugged in or removed
 
 DEVICE is VID:PID or VID:PID:INTERFACE, e.g. 046D:C547 or 046D:C547:2.
-Without DEVICE, all Logitech HID++ interfaces are used.
+Without DEVICE, all Logitech HID++ and Razer interfaces are used.
 
 Only reading requests are sent. Serial numbers are never queried and unique
 IDs are removed from captures and reports.";
@@ -170,7 +170,7 @@ fn selected(options: &Options) -> Result<Vec<HidDevice>, String> {
                     && d.info.pid == pid
                     && iface.is_none_or(|i| d.info.interface == Some(i))
             }
-            None => feder_hidpp::is_hidpp(&d.info),
+            None => feder_hidpp::is_hidpp(&d.info) || feder_razer::is_razer(&d.info),
         })
         .collect();
     if chosen.is_empty() {
@@ -186,11 +186,31 @@ fn capture(args: &[String], with_report: bool) -> Result<(), String> {
     let mut markdown = String::new();
 
     for (n, device) in devices.iter().enumerate() {
+        if feder_razer::is_razer(&device.info) {
+            let transport = device
+                .open(OpenMode::FeatureOnly, feder_razer::is_control_collection)
+                .map_err(|e| e.to_string())?;
+            let guarded = ReadOnly::new(transport, Box::new(feder_razer::RazerPolicy));
+            let (result, recorder) =
+                feder_razer::probe::run(feder_core::capture::Recorder::new(guarded), None);
+            let (_, mut capture) = recorder.finish();
+            capture.set_header("tool", concat!("feder-probe ", env!("CARGO_PKG_VERSION")));
+            capture.set_header("recorded", &stamp);
+            if let Some(def) = result.db_id.and_then(db::by_id) {
+                capture.set_header("devices", def.name);
+            }
+            let path = output_path(&options, &device.info, &stamp, n, devices.len());
+            std::fs::write(&path, capture.to_text())
+                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            println!("{}", report::razer_summary(&device.info, &result));
+            println!("Capture written to {}\n", path.display());
+            if with_report {
+                markdown.push_str(&report::razer_markdown(&device.info, &result, &capture));
+            }
+            continue;
+        }
         if !feder_hidpp::is_hidpp(&device.info) {
-            println!(
-                "{}: not a HID++ interface; only HID++ is supported in this version.",
-                report::interface_line(&device.info)
-            );
+            // Other interfaces of the same device (mouse, keyboard collections).
             continue;
         }
         let transport = device
@@ -297,6 +317,15 @@ fn replay(args: &[String]) -> Result<(), String> {
     let capture = Capture::parse(&text).map_err(|e| e.to_string())?;
     let replay = Replay::new(&capture).map_err(|e| e.to_string())?;
     let info = replay.info().clone();
+    if info.vid == 0x1532 {
+        let (result, replay) = feder_razer::probe::run(replay, Some(std::time::Duration::ZERO));
+        println!("{}", report::razer_summary(&info, &result));
+        println!(
+            "Replay finished, {} recorded events left unused.",
+            replay.remaining()
+        );
+        return Ok(());
+    }
     let mut session = Session::new(replay, SWID_PROBE);
     let result = probe::run(&mut session);
     println!("{}", report::summary(&info, &result));
