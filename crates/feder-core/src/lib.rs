@@ -36,6 +36,6 @@ pub use error::{Error, Result};
 pub use registry::{DeviceView, Registry, RegistryEvent};
 pub use settings::{Language, Settings};
 pub use write::{
-    Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
-    ZoneLight,
+    Backup, ConfigDevice, DeviceSettings, DpiConfig, KeyBacklight, Storage, WriteConsent,
+    WritePlan, WriteStep, ZoneLight,
 };

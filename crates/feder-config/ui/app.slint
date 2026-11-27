@@ -239,6 +239,7 @@ component VSlider inherits Rectangle {
 
 component Toggle inherits Rectangle {
     in-out property <bool> checked;
+    callback toggled();
     width: 40px;
     height: 20px;
     border-radius: 10px;
@@ -258,6 +259,7 @@ component Toggle inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.checked = !root.checked;
+            root.toggled();
         }
     }
 }
@@ -1139,24 +1141,49 @@ component GesturesContent inherits VerticalLayout {
     }
 }
 
-component BacklightContent inherits HorizontalLayout {
+// Keyboard backlight: off, automatic (light sensor) or a fixed level.
+// `card.options` are the modes, `card.minimum`/`maximum` the level range.
+component BacklightContent inherits VerticalLayout {
     in property <Card> card;
-    in-out property <float> level: root.card.value;
-    spacing: 16px;
-    Glyph { text: "\u{E706}"; font-size: 16px; color: Theme.subtle; }
-    FSlider {
-        min-width: 200px;
-        minimum: root.card.minimum;
-        maximum: root.card.maximum;
-        step: 1;
-        value <=> root.level;
+    in-out property <int> mode;
+    in-out property <float> level;
+    callback edited();
+    spacing: 14px;
+    changed level => {
+        root.edited();
     }
-    Text {
-        text: round(root.level) + " / " + round(root.card.maximum);
-        min-width: 44px;
-        font-size: 13px;
-        color: Theme.text;
-        vertical-alignment: center;
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            options: root.card.options;
+            selected <=> root.mode;
+            activated => {
+                root.edited();
+            }
+        }
+    }
+    if root.mode == 2: HorizontalLayout {
+        spacing: 16px;
+        Glyph {
+            text: "\u{E706}";
+            font-size: 16px;
+            color: Theme.subtle;
+        }
+        FSlider {
+            min-width: 200px;
+            horizontal-stretch: 1;
+            minimum: root.card.minimum;
+            maximum: root.card.maximum;
+            step: 1;
+            value <=> root.level;
+        }
+        Text {
+            text: "Stufe " + round(root.level) + " von " + round(root.card.maximum);
+            min-width: 96px;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -1456,6 +1483,11 @@ export component AppWindow inherits Window {
     in-out property <[int]> edit-light-effect;
     in-out property <[color]> edit-light-color;
     in-out property <[float]> edit-light-level;
+    // Keyboard: backlight mode (0 off, 1 automatic, 2 fixed), level (1-based)
+    // and whether F1-F12 send their special functions without Fn.
+    in-out property <int> edit-backlight-mode: 1;
+    in-out property <float> edit-backlight-level: 4;
+    in-out property <bool> edit-media-keys: true;
     // The edited values differ from the device.
     in property <bool> dirty;
     // The device thread is working (planning, writing).
@@ -1738,15 +1770,27 @@ export component AppWindow inherits Window {
                             subtitle: card.subtitle;
                             GesturesContent { card: card; }
                         }
-                        if card.kind == CardKind.backlight: RowCard {
+                        if card.kind == CardKind.backlight: CardFrame {
                             title: card.title;
                             subtitle: card.subtitle;
-                            BacklightContent { card: card; }
+                            BacklightContent {
+                                card: card;
+                                mode <=> root.edit-backlight-mode;
+                                level <=> root.edit-backlight-level;
+                                edited => {
+                                    root.edited();
+                                }
+                            }
                         }
                         if card.kind == CardKind.fnlock: RowCard {
                             title: card.title;
                             subtitle: card.subtitle;
-                            Toggle { checked: card.value > 0; }
+                            Toggle {
+                                checked <=> root.edit-media-keys;
+                                toggled => {
+                                    root.edited();
+                                }
+                            }
                         }
                     }
                 }

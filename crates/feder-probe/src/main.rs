@@ -369,6 +369,7 @@ fn listen(args: &[String]) -> Result<(), String> {
                 probe::Options {
                     settings: false,
                     onboard: false,
+                    keyboard: false,
                 },
             );
             let tables: Vec<(u8, Vec<feder_hidpp::FeatureEntry>)> = result

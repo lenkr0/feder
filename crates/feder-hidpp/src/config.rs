@@ -1,5 +1,6 @@
 //! Logitech mice in the configuration window: DPI stages, default stage and
-//! report rate, stored in the active onboard profile (flash).
+//! report rate, stored in the active onboard profile (flash). Keyboards are
+//! in [`crate::keyboard`].
 //!
 //! A plan rewrites the whole active profile sector: the bytes read from the
 //! mouse with only these fields changed and a new CRC. After writing, the
@@ -27,7 +28,7 @@ use crate::{
     HidppError, HidppPolicy, INDEX_SELF, SWID_CONFIG, Session, is_hidpp, is_hidpp_collection,
 };
 
-type Shared = Arc<Mutex<Session<WriteGate<Box<dyn HidTransport>>>>>;
+pub(crate) type Shared = Arc<Mutex<Session<WriteGate<Box<dyn HidTransport>>>>>;
 
 /// Timeout for each report of a flash write (the end packet erases and
 /// programs the sector).
@@ -54,7 +55,7 @@ fn raw_key(sector: u16) -> String {
 }
 
 /// Opens every HID++ interface and returns the mice whose active onboard
-/// profile Feder can edit.
+/// profile Feder can edit and the keyboards with a backlight or F-key mode.
 pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
     let Ok(candidates) = provider.list() else {
         return Vec::new();
@@ -76,13 +77,17 @@ pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
             Options {
                 settings: true,
                 onboard: true,
+                keyboard: true,
             },
         );
         let shared: Shared = Arc::new(Mutex::new(session));
         for report in result.devices {
-            match HidppConfig::new(&c.key, receiver, report, shared.clone()) {
-                Some(device) => devices.push(Box::new(device)),
-                None => continue,
+            if let Some(keyboard) =
+                crate::keyboard::KeyboardConfig::new(&c.key, receiver, &report, shared.clone())
+            {
+                devices.push(Box::new(keyboard));
+            } else if let Some(mouse) = HidppConfig::new(&c.key, receiver, report, shared.clone()) {
+                devices.push(Box::new(mouse));
             }
         }
     }
@@ -202,8 +207,7 @@ impl HidppConfig {
                 active: values.default_stage,
             }),
             polling_hz: Some(values.rate_hz),
-            lighting: Vec::new(),
-            buttons: Vec::new(),
+            ..DeviceSettings::default()
         })
     }
 
@@ -253,7 +257,7 @@ impl HidppConfig {
     }
 }
 
-fn err(e: HidppError) -> Error {
+pub(crate) fn err(e: HidppError) -> Error {
     e.into()
 }
 
@@ -380,7 +384,7 @@ impl ConfigDevice for HidppConfig {
     }
 }
 
-fn parse_hex(text: &str) -> Result<Vec<u8>> {
+pub(crate) fn parse_hex(text: &str) -> Result<Vec<u8>> {
     text.split_whitespace()
         .map(|b| u8::from_str_radix(b, 16))
         .collect::<std::result::Result<Vec<u8>, _>>()

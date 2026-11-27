@@ -71,6 +71,15 @@ impl ZoneLight {
     }
 }
 
+/// Keyboard backlight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyBacklight {
+    pub on: bool,
+    /// `None`: the keyboard sets the brightness from its light sensor.
+    /// `Some(level)`: a fixed level, 0 to the capability's `levels` - 1.
+    pub level: Option<u8>,
+}
+
 /// The settings Feder can change, as read from a device. `None` means the
 /// device does not have the setting (or it could not be read).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +91,12 @@ pub struct DeviceSettings {
     pub lighting: Vec<ZoneLight>,
     /// Stored button assignments, both layers (empty: not configurable).
     pub buttons: Vec<crate::button::ButtonAssign>,
+    /// Keyboard backlight.
+    pub backlight: Option<KeyBacklight>,
+    /// `true`: F1-F12 trigger their printed special functions (media,
+    /// brightness, ...) without Fn, and Fn + F-key sends F1-F12; `false`:
+    /// the other way round.
+    pub media_keys: Option<bool>,
 }
 
 impl DeviceSettings {
@@ -92,6 +107,8 @@ impl DeviceSettings {
         self.dpi == other.dpi
             && self.polling_hz == other.polling_hz
             && self.buttons == other.buttons
+            && self.backlight == other.backlight
+            && self.media_keys == other.media_keys
             && self.lighting.len() == other.lighting.len()
             && self
                 .lighting
@@ -184,6 +201,22 @@ impl DeviceSettings {
                     ));
                 }
             }
+        }
+        if let Some(light) = &self.backlight {
+            let Some(levels) = capabilities.iter().find_map(|c| match c {
+                Capability::Backlight { levels } => Some(*levels),
+                _ => None,
+            }) else {
+                return Err(Error::Unsupported);
+            };
+            if light.level.is_some_and(|l| l >= levels) {
+                return Err(Error::InvalidData(format!(
+                    "backlight level: the keyboard has {levels} levels"
+                )));
+            }
+        }
+        if self.media_keys.is_some() && !capabilities.contains(&Capability::FnLock) {
+            return Err(Error::Unsupported);
         }
         if let Some(hz) = self.polling_hz {
             let ok = capabilities.iter().any(
@@ -486,9 +519,33 @@ mod tests {
                 active,
             }),
             polling_hz: Some(hz),
-            lighting: Vec::new(),
-            buttons: Vec::new(),
+            ..DeviceSettings::default()
         }
+    }
+
+    #[test]
+    fn keyboard_validation() {
+        let caps = vec![Capability::Backlight { levels: 8 }, Capability::FnLock];
+        let mut s = DeviceSettings {
+            backlight: Some(KeyBacklight {
+                on: true,
+                level: Some(7),
+            }),
+            media_keys: Some(false),
+            ..DeviceSettings::default()
+        };
+        assert!(s.validate(&caps).is_ok());
+        s.backlight = Some(KeyBacklight {
+            on: true,
+            level: Some(8),
+        });
+        assert!(s.validate(&caps).is_err(), "level 8 of 0-7");
+        s.backlight = None;
+        assert!(s.validate(&caps[..1]).is_err(), "no F-key mode");
+        assert!(!s.matches(&DeviceSettings {
+            media_keys: Some(true),
+            ..DeviceSettings::default()
+        }));
     }
 
     #[test]

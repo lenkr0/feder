@@ -217,21 +217,21 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                     }
                 }
                 Capability::Backlight { levels } => Card {
-                    value: 5.0,
-                    minimum: 0.0,
+                    options: texts(&view::BACKLIGHT_MODES),
+                    minimum: 1.0,
                     maximum: f32::from(*levels),
                     ..card(
                         CardKind::Backlight,
-                        "Tastenbeleuchtung",
-                        "Helligkeit der Hintergrundbeleuchtung",
+                        "Tastaturbeleuchtung",
+                        "Automatisch nach Umgebungslicht oder eine feste Helligkeit",
                     )
                 },
                 Capability::FnLock => Card {
                     value: 1.0,
                     ..card(
                         CardKind::Fnlock,
-                        "Fn-Sperre",
-                        "F1–F12 ohne gedrückte Fn-Taste verwenden",
+                        "Sonderfunktionen auf F1–F12",
+                        "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus",
                     )
                 },
                 Capability::NoiseControl { modes } => {

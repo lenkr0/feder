@@ -5,7 +5,10 @@ use feder_core::Battery;
 use feder_core::db::{self, ReceiverKind};
 use feder_core::transport::HidTransport;
 
-use crate::features::{BATTERY_STATUS, BATTERY_VOLTAGE, ONBOARD_PROFILES, UNIFIED_BATTERY};
+use crate::features::{
+    BACKLIGHT2, BATTERY_STATUS, BATTERY_VOLTAGE, CHANGE_HOST, FN_INVERSION_WITH_DEFAULT,
+    HOSTS_INFO, ONBOARD_PROFILES, UNIFIED_BATTERY,
+};
 use crate::onboard::{self, OnboardInfo, ProfileValues};
 use crate::receiver::{self, Pairing};
 use crate::session::FeatureEntry;
@@ -44,7 +47,73 @@ pub struct DeviceReport {
     pub rate: Option<RateInfo>,
     pub profile_mode: Option<ProfileMode>,
     pub onboard: Option<OnboardReport>,
+    pub keyboard: Option<KeyboardReport>,
     pub errors: Vec<String>,
+}
+
+/// Raw keyboard settings as read by the probe (read-only): host index,
+/// backlight (0x1982) and Fn inversion (0x40A3). Kept as reply bytes until
+/// the layouts are confirmed on a device.
+#[derive(Clone, Debug, Default)]
+pub struct KeyboardReport {
+    /// 0x1814 fn 0: host count, current host, ...
+    pub change_host: Option<Vec<u8>>,
+    /// 0x1815 fn 0: capabilities, reserved, host count, current host.
+    pub hosts_info: Option<Vec<u8>>,
+    /// 0x1982 fn 0: backlight configuration.
+    pub backlight: Option<Vec<u8>>,
+    /// 0x1982 fn 2.
+    pub backlight_levels: Option<Vec<u8>>,
+    /// 0x40A3 fn 0 for each host index that answered.
+    pub fn_inversion: Vec<(u8, Vec<u8>)>,
+}
+
+/// Reads host index, backlight and Fn inversion (all read-only).
+fn read_keyboard<T: HidTransport>(
+    session: &mut Session<T>,
+    device: &mut DeviceReport,
+    table: &[FeatureEntry],
+) -> Option<KeyboardReport> {
+    let index = device.index;
+    let backlight = Session::<T>::find(table, BACKLIGHT2);
+    let fn_inv = Session::<T>::find(table, FN_INVERSION_WITH_DEFAULT);
+    if backlight.is_none() && fn_inv.is_none() {
+        return None;
+    }
+    let mut report = KeyboardReport::default();
+    let mut call = |device: &mut DeviceReport, what: &str, i: u8, f: u8, p: &[u8]| match session
+        .call(index, i, f, p)
+    {
+        Ok(reply) => Some(reply),
+        Err(e) => {
+            device.errors.push(format!("{what}: {e}"));
+            None
+        }
+    };
+    if let Some(i) = Session::<T>::find(table, CHANGE_HOST) {
+        report.change_host = call(device, "change host info", i, 0, &[]);
+    }
+    if let Some(i) = Session::<T>::find(table, HOSTS_INFO) {
+        report.hosts_info = call(device, "hosts info", i, 0, &[]);
+    }
+    if let Some(i) = backlight {
+        report.backlight = call(device, "backlight", i, 0, &[]);
+        report.backlight_levels = call(device, "backlight levels", i, 2, &[]);
+    }
+    if let Some(i) = fn_inv {
+        let hosts = report
+            .hosts_info
+            .as_ref()
+            .and_then(|r| r.get(2).copied())
+            .unwrap_or(1)
+            .clamp(1, 3);
+        for host in 0..hosts {
+            if let Some(reply) = call(device, "Fn inversion", i, 0, &[host]) {
+                report.fn_inversion.push((host, reply));
+            }
+        }
+    }
+    Some(report)
 }
 
 /// The onboard-profile memory as read by the probe (read-only).
@@ -100,6 +169,7 @@ impl DeviceReport {
             rate: None,
             profile_mode: None,
             onboard: None,
+            keyboard: None,
             errors: Vec::new(),
         }
     }
@@ -117,6 +187,8 @@ pub struct Options {
     pub settings: bool,
     /// Also read the onboard-profile memory (directory and active profile).
     pub onboard: bool,
+    /// Also read keyboard settings (host, backlight, F-key mode).
+    pub keyboard: bool,
 }
 
 impl Default for Options {
@@ -124,6 +196,7 @@ impl Default for Options {
         Options {
             settings: true,
             onboard: true,
+            keyboard: true,
         }
     }
 }
@@ -237,6 +310,9 @@ fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport,
         Some(Ok(mode)) => device.profile_mode = Some(mode),
         Some(Err(e)) => note(device, "profile mode", e),
         None => {}
+    }
+    if options.keyboard {
+        device.keyboard = read_keyboard(session, device, &table);
     }
     if !options.onboard {
         return;

@@ -38,7 +38,7 @@ Other system tray icons*.
 |---|---|---|---|
 | Logitech PRO X SUPERLIGHT | yes | DPI, polling rate | battery in tray; DPI stages and polling rate configurable (onboard profile) |
 | Logitech PRO X SUPERLIGHT 2 | yes | DPI, polling rate | battery in tray; DPI stages and polling rate configurable (onboard profile) |
-| Logitech MX Keys S | yes | backlight, Fn lock | battery in tray works (Bolt); settings in phase 8 |
+| Logitech MX Keys S | yes | backlight, Fn lock | battery in the tray (Bolt); backlight (automatic or fixed level) and F-key mode configurable |
 | Other Logitech devices (LIGHTSPEED, Bolt, Unifying) | yes, if they report their battery | - | expected to work, untested |
 | Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; DPI stages and polling rate configurable; button editor (first assignment tested) |
 | Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | DPI stages, polling rate and lighting configurable; button editor (first test on the device pending) |

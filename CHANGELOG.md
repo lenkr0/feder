@@ -31,6 +31,13 @@ All notable changes to Feder are documented here. The format follows
   for game hotbars. The left button is never changed. A first assignment
   was written and verified on a Naga V2 HyperSpeed; the HyperShift layer is
   not yet tested on a device.
+- Keyboard settings of the Logitech MX Keys S: backlight (off, automatic
+  from the light sensor, or a fixed level 1-8) and whether F1-F12 send their
+  special functions without Fn, for the current Easy-Switch channel. Tested
+  on the device over Bolt, including a power cycle and restoring the
+  original state. `feder-probe` reports both settings.
+- Feder never sends the command that moves a keyboard to another
+  Easy-Switch channel.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
   or the oldest backup (`%APPDATA%\Feder\backups`).
 - The window follows plugging and unplugging, cannot close during a write

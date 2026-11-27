@@ -14,6 +14,7 @@ pub mod battery;
 pub mod config;
 mod error;
 pub mod features;
+pub mod keyboard;
 pub mod onboard;
 mod policy;
 pub mod probe;

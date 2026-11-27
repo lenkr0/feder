@@ -138,6 +138,7 @@ fn wanted() -> DeviceSettings {
         polling_hz: Some(500),
         lighting: Vec::new(),
         buttons: Vec::new(),
+        ..DeviceSettings::default()
     }
 }
 
@@ -249,6 +250,7 @@ fn restoring_a_backup_plans_the_old_values() {
         polling_hz: Some(1000),
         lighting: Vec::new(),
         buttons: Vec::new(),
+        ..DeviceSettings::default()
     };
     let backup = Backup::new(&info, old.clone());
     let plan = device.plan_restore(&backup).unwrap();
@@ -302,6 +304,7 @@ fn lighting_is_planned_written_and_read_back() {
         polling_hz: None,
         lighting: vec![red.clone(), side],
         buttons: Vec::new(),
+        ..DeviceSettings::default()
     };
     let plan = device.plan(&wanted).unwrap();
     assert_eq!(plan.steps.len(), 2, "only the scroll wheel changes");
@@ -365,6 +368,7 @@ fn buttons_hypershift_layer_first_then_normal_and_mirror_checked() {
         polling_hz: None,
         lighting: Vec::new(),
         buttons: wanted_buttons,
+        ..DeviceSettings::default()
     };
     let plan = device.plan(&wanted).unwrap();
     let order: Vec<(u8, u8)> = plan

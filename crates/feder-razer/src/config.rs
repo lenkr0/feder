@@ -450,6 +450,7 @@ impl RazerConfig {
                 wanted.lighting.clone()
             },
             buttons,
+            ..DeviceSettings::default()
         };
         let steps = self.steps(&before, &after)?;
         let mut plan = WritePlan::new(before, after, steps, Storage::Persistent);
@@ -491,6 +492,7 @@ impl ConfigDevice for RazerConfig {
             polling_hz,
             lighting,
             buttons,
+            ..DeviceSettings::default()
         })
     }
 

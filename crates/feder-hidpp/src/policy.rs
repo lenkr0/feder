@@ -5,7 +5,11 @@ use std::collections::HashMap;
 use feder_core::capture::{Capture, Op};
 use feder_core::guard::{Access, Policy, RequestKind};
 
-use crate::features::{self, DEVICE_FW_INFO, FEATURE_SET, ONBOARD_PROFILES, ROOT};
+use crate::features::{
+    self, BACKLIGHT2, DEVICE_FW_INFO, FEATURE_SET, FN_INVERSION_WITH_DEFAULT, ONBOARD_PROFILES,
+    ROOT,
+};
+use crate::keyboard::{backlight_write_allowed, fn_write_allowed};
 use crate::onboard::{DIRECTORY, ROM_FIRST};
 use crate::{LONG, SHORT, VERY_LONG};
 
@@ -82,6 +86,13 @@ impl Policy for HidppPolicy {
                         // Partial writes (offset != 0) are never sent.
                         return Access::Forbidden;
                     }
+                }
+                // Keyboard writes only with the values Feder itself sends.
+                if function == 1
+                    && ((feature == BACKLIGHT2 && !backlight_write_allowed(&r[4..]))
+                        || (feature == FN_INVERSION_WITH_DEFAULT && !fn_write_allowed(&r[4..])))
+                {
+                    return Access::Forbidden;
                 }
                 features::access(feature, function)
             }

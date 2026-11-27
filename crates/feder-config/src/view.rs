@@ -2,11 +2,41 @@
 
 use std::path::Path;
 
-use feder_core::write::{Applied, DpiConfig, Storage, WritePlan, ZoneLight};
-use feder_core::{Capability, DeviceInfo, DeviceSettings, LightZone};
+use feder_core::write::{Applied, DpiConfig, KeyBacklight, Storage, WritePlan, ZoneLight};
+use feder_core::{Capability, DeviceInfo, DeviceKind, DeviceSettings, LightZone};
 
 use crate::buttons;
 use crate::worker::{PlanText, Tone};
+
+/// Keyboard backlight choices; the index is the edit mode.
+pub const BACKLIGHT_MODES: [&str; 3] = ["Aus", "Automatisch", "Feste Stufe"];
+
+/// Number of backlight levels of a keyboard (0: no backlight).
+pub fn backlight_levels(capabilities: &[Capability]) -> u8 {
+    capabilities
+        .iter()
+        .find_map(|c| match c {
+            Capability::Backlight { levels } => Some(*levels),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+fn backlight_text(light: &KeyBacklight, levels: u8) -> String {
+    match (light.on, light.level) {
+        (false, _) => "aus".into(),
+        (true, None) => "automatisch".into(),
+        (true, Some(l)) => format!("feste Stufe {} von {levels}", l + 1),
+    }
+}
+
+fn media_keys_text(media: bool) -> &'static str {
+    if media {
+        "Sonderfunktionen ohne Fn"
+    } else {
+        "F1–F12 ohne Fn"
+    }
+}
 
 /// Effects offered per lighting zone, by effect ID.
 pub const EFFECTS: [&str; 4] = ["Aus", "Statisch", "Atmen", "Spektrum"];
@@ -179,6 +209,25 @@ pub fn changes(
             buttons::action_label(a.action())
         ));
     }
+    if let (Some(b), Some(a)) = (&before.backlight, &after.backlight)
+        && a != b
+    {
+        let levels = backlight_levels(capabilities);
+        lines.push(format!(
+            "Tastaturbeleuchtung: {} → {}",
+            backlight_text(b, levels),
+            backlight_text(a, levels)
+        ));
+    }
+    if let (Some(b), Some(a)) = (before.media_keys, after.media_keys)
+        && a != b
+    {
+        lines.push(format!(
+            "F-Tasten: {} → {}",
+            media_keys_text(b),
+            media_keys_text(a)
+        ));
+    }
     lines
 }
 
@@ -192,9 +241,15 @@ pub fn plan_text(
 ) -> PlanText {
     let storage = match plan.storage {
         Storage::Volatile => "Die Werte gelten bis zum Ausschalten des Geräts.",
-        Storage::Persistent => {
-            "Die Maus speichert die Werte selbst und behält sie auch nach dem Ausschalten und an anderen PCs."
-        }
+        Storage::Persistent => match info.kind {
+            DeviceKind::Mouse => {
+                "Die Maus speichert die Werte selbst und behält sie auch nach dem Ausschalten und an anderen PCs."
+            }
+            DeviceKind::Keyboard => {
+                "Die Tastatur speichert die Werte selbst und behält sie auch nach dem Ausschalten."
+            }
+            _ => "Das Gerät speichert die Werte selbst und behält sie auch nach dem Ausschalten.",
+        },
         Storage::Flash => {
             "Das Onboard-Profil im Flash-Speicher der Maus wird neu geschrieben. Die Werte gelten danach an jedem PC, auch ohne Feder."
         }
@@ -228,7 +283,7 @@ pub fn outcome_text(
     match &applied.outcome {
         Ok(_) if applied.verified(plan) => (
             format!(
-                "Geschrieben und zurückgelesen: Die Maus meldet die neuen Werte. Sicherung: {backup}"
+                "Geschrieben und zurückgelesen: Das Gerät meldet die neuen Werte. Sicherung: {backup}"
             ),
             Tone::Success,
         ),
@@ -236,7 +291,7 @@ pub fn outcome_text(
             let differs = changes(&plan.after, read, capabilities).join("; ");
             (
                 format!(
-                    "Geschrieben, aber die Maus meldet andere Werte ({differs}). Die alten Werte lassen sich mit „Letzte Änderung rückgängig“ zurückschreiben."
+                    "Geschrieben, aber das Gerät meldet andere Werte ({differs}). Die alten Werte lassen sich mit „Letzte Änderung rückgängig“ zurückschreiben."
                 ),
                 Tone::Warning,
             )
@@ -309,6 +364,42 @@ pub fn edit_state(
         })
         .collect();
     (stages, active, polling, lights)
+}
+
+/// Edit state of a keyboard: backlight mode (index into
+/// [`BACKLIGHT_MODES`]), level (1-based, for "Feste Stufe") and F-key mode.
+pub fn keyboard_edit(settings: &DeviceSettings, capabilities: &[Capability]) -> (i32, f32, bool) {
+    let levels = backlight_levels(capabilities).max(1);
+    let (mode, level) = match settings.backlight {
+        Some(KeyBacklight { on: false, level }) => (0, level),
+        Some(KeyBacklight { level: None, .. }) | None => (1, None),
+        Some(KeyBacklight { level, .. }) => (2, level),
+    };
+    let level = level.map_or(f32::from(levels.div_ceil(2)), |l| f32::from(l) + 1.0);
+    (mode, level, settings.media_keys.unwrap_or(true))
+}
+
+/// Backlight and F-key mode from the edit state. Untouched settings stay
+/// exactly as read.
+pub fn keyboard_wanted(
+    mode: i32,
+    level: f32,
+    media_keys: bool,
+    current: &DeviceSettings,
+) -> (Option<KeyBacklight>, Option<bool>) {
+    let backlight = current.backlight.map(|cur| match mode {
+        0 => KeyBacklight { on: false, ..cur },
+        1 => KeyBacklight {
+            on: true,
+            level: None,
+        },
+        2 => KeyBacklight {
+            on: true,
+            level: Some((level.round().max(1.0) as u8) - 1),
+        },
+        _ => cur,
+    });
+    (backlight, current.media_keys.map(|_| media_keys))
 }
 
 /// One lighting zone from its edit state. Unchanged parts keep the bytes
@@ -395,6 +486,9 @@ pub fn wanted(
         lighting,
         // The button editor fills these in (see the controller).
         buttons: current.buttons.clone(),
+        // So do the keyboard cards.
+        backlight: current.backlight,
+        media_keys: current.media_keys,
     }
 }
 
@@ -411,6 +505,7 @@ mod tests {
             polling_hz: Some(hz),
             lighting: Vec::new(),
             buttons: Vec::new(),
+            ..DeviceSettings::default()
         }
     }
 

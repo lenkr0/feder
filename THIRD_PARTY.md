@@ -25,7 +25,7 @@ GPL-3.0-or-later.
 
 | Project | License | Used for |
 |---|---|---|
-| [Solaar](https://github.com/pwr-Solaar/Solaar) | GPL-2.0-or-later | Logitech HID++ facts |
+| [Solaar](https://github.com/pwr-Solaar/Solaar) | GPL-2.0-or-later | Logitech HID++ facts, incl. the field order of the backlight (0x1982) and Fn-inversion (0x40A3) set requests (facts, no code) |
 | [libratbag](https://github.com/libratbag/libratbag) | MIT | Logitech HID++ facts, onboard-profile layout and CRC (facts, no code) |
 | [OpenLogi](https://crates.io/crates/openlogi-hidpp) | MIT OR Apache-2.0 / 0BSD | Logitech HID++ facts |
 | Linux `hid-logitech-hidpp` | GPL-2.0-only | Logitech HID++ facts |

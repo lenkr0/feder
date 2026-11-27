@@ -113,8 +113,9 @@ pub fn access(feature: u16, function: u8) -> Access {
         (BATTERY_VOLTAGE, 0) => Read,
         (UNIFIED_BATTERY, 0 | 1) => Read,
         (HOSTS_INFO, 0) => Read,
+        // fn 1 (set current host) would move the keyboard to another computer:
+        // never sent.
         (CHANGE_HOST, 0) => Read,
-        (CHANGE_HOST, 1) => Write,
         (BACKLIGHT2, 0 | 2) => Read,
         (BACKLIGHT2, 1) => Write,
         (ADJUSTABLE_DPI, 0..=2) => Read,
@@ -148,6 +149,8 @@ mod tests {
         assert_eq!(access(DEVICE_FW_INFO, 2), Access::Sensitive);
         assert_eq!(access(0x00D0, 0), Access::Forbidden);
         assert_eq!(access(0x1802, 1), Access::Forbidden, "device reset");
+        assert_eq!(access(CHANGE_HOST, 1), Access::Forbidden, "switch host");
+        assert_eq!(access(HOSTS_INFO, 1), Access::Forbidden, "host names");
         assert_eq!(access(0x7777, 0), Access::Forbidden, "unknown feature");
     }
 }

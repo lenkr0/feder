@@ -5,11 +5,22 @@
 use feder_core::capture::{Capture, Replay};
 use feder_core::guard::ReadOnly;
 use feder_core::{Battery, ChargeState};
+use feder_hidpp::keyboard::BacklightConfig;
 use feder_hidpp::probe::{self, ProbeResult};
 use feder_hidpp::settings::{DpiRange, ProfileMode};
 use feder_hidpp::{HidppPolicy, Ping, SWID_PROBE, Session};
 
 fn probe_fixture(path: &str) -> (ProbeResult, usize) {
+    // Recorded before the onboard-profile and keyboard reads existed.
+    let options = probe::Options {
+        settings: true,
+        onboard: false,
+        keyboard: false,
+    };
+    probe_fixture_with(path, options)
+}
+
+fn probe_fixture_with(path: &str, options: probe::Options) -> (ProbeResult, usize) {
     let full = format!("{}/../../fixtures/hidpp/{path}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"));
     let capture = Capture::parse(&text).unwrap();
@@ -20,11 +31,6 @@ fn probe_fixture(path: &str) -> (ProbeResult, usize) {
     let replay = Replay::new(&capture).unwrap();
     let guarded = ReadOnly::new(replay, Box::new(HidppPolicy::new(SWID_PROBE)));
     let mut session = Session::new(guarded, SWID_PROBE);
-    // Recorded before the onboard-profile reads existed.
-    let options = probe::Options {
-        settings: true,
-        onboard: false,
-    };
     let result = probe::run_with(&mut session, options);
     let left = session.into_inner().into_inner().remaining();
     (result, left)
@@ -93,6 +99,41 @@ fn mx_keys_s_on_bolt() {
         Some(Battery::new(50, ChargeState::Discharging))
     );
     assert!(keyboard.dpi.is_none() && keyboard.rate.is_none());
+}
+
+/// Backlight and F-key mode of the MX Keys S, before and after the user
+/// pressed Fn+Esc and the backlight-up key (2026-11-27).
+#[test]
+fn mx_keys_s_backlight_and_f_keys() {
+    let (before, left) = probe_fixture_with(
+        "mx-keys-s/bolt-c548-keyboard.fcap",
+        probe::Options::default(),
+    );
+    assert_eq!(left, 0);
+    let keyboard = &before.devices[0];
+    assert!(keyboard.errors.is_empty(), "{:?}", keyboard.errors);
+    assert_eq!(feder_hidpp::keyboard::current_host(keyboard), Some(0));
+    let k = keyboard.keyboard.as_ref().unwrap();
+    let light = BacklightConfig::parse(k.backlight.as_deref().unwrap()).unwrap();
+    assert!(light.enabled);
+    assert_eq!(light.mode(), feder_hidpp::keyboard::MODE_AUTOMATIC);
+    assert_eq!((light.level, light.durations), (2, [3, 6, 60]));
+    assert_eq!(k.backlight_levels.as_ref().unwrap()[0], 8);
+    let states: Vec<u8> = k.fn_inversion.iter().map(|(_, r)| r[1]).collect();
+    assert_eq!(states, [1, 1, 1]);
+
+    let (after, left) = probe_fixture_with(
+        "mx-keys-s/bolt-c548-keyboard-fn-esc.fcap",
+        probe::Options::default(),
+    );
+    assert_eq!(left, 0);
+    let k = after.devices[0].keyboard.as_ref().unwrap();
+    let moved = BacklightConfig::parse(k.backlight.as_deref().unwrap()).unwrap();
+    // The backlight key changed the level, not the mode.
+    assert_eq!((moved.mode(), moved.level), (light.mode(), 5));
+    // Fn+Esc changed only the current host.
+    let states: Vec<u8> = k.fn_inversion.iter().map(|(_, r)| r[1]).collect();
+    assert_eq!(states, [0, 1, 1]);
 }
 
 #[test]

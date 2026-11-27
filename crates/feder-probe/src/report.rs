@@ -206,6 +206,57 @@ fn settings_lines(d: &DeviceReport) -> Vec<String> {
     if let Some(o) = &d.onboard {
         lines.extend(onboard_lines(o));
     }
+    if let Some(k) = &d.keyboard {
+        lines.extend(keyboard_lines(k));
+    }
+    lines
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let end = bytes.iter().rposition(|&b| b != 0).map_or(1, |i| i + 1);
+    let shown: Vec<String> = bytes[..end].iter().map(|b| format!("{b:02X}")).collect();
+    shown.join(" ")
+}
+
+/// Text lines about host index, backlight and Fn inversion (raw bytes).
+fn keyboard_lines(k: &feder_hidpp::probe::KeyboardReport) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(r) = &k.change_host {
+        lines.push(format!("Change host (0x1814 fn 0): {}", hex(r)));
+    }
+    if let Some(r) = &k.hosts_info {
+        lines.push(format!("Hosts info (0x1815 fn 0): {}", hex(r)));
+    }
+    if let Some(r) = &k.backlight {
+        lines.push(format!("Backlight (0x1982 fn 0): {}", hex(r)));
+        if let Ok(c) = feder_hidpp::keyboard::BacklightConfig::parse(r) {
+            let mode = match c.mode() {
+                feder_hidpp::keyboard::MODE_AUTOMATIC => "automatic".to_owned(),
+                feder_hidpp::keyboard::MODE_FIXED => "fixed level".to_owned(),
+                m => format!("mode {m}"),
+            };
+            let [away, near, powered] = c.durations.map(|d| u32::from(d) * 5);
+            lines.push(format!(
+                "Backlight: {}, {mode}, level {}, off after {away} s (hands away) / {near} s (hands near) / {powered} s (USB power)",
+                if c.enabled { "on" } else { "off" },
+                c.level
+            ));
+        }
+    }
+    if let Some(r) = &k.backlight_levels {
+        lines.push(format!("Backlight (0x1982 fn 2): {}", hex(r)));
+    }
+    for (host, r) in &k.fn_inversion {
+        let state = match r.get(1) {
+            Some(1) => " = special functions first",
+            Some(0) => " = standard F1-F12 first",
+            _ => "",
+        };
+        lines.push(format!(
+            "Fn inversion (0x40A3 fn 0, host {host}): {}{state}",
+            hex(r)
+        ));
+    }
     lines
 }
 

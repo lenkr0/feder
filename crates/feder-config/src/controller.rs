@@ -373,7 +373,7 @@ fn on_event(app: &AppWindow, event: Event) {
             show_device(app, selected());
             show_message(
                 app,
-                "Die Maus hat diese Werte schon; es gibt nichts zu schreiben.",
+                "Das Gerät hat diese Werte schon; es gibt nichts zu schreiben.",
                 Tone::Info,
             );
         }
@@ -446,6 +446,10 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_edit_light_effect(model(lights.iter().map(|l| l.0).collect()));
                 app.set_edit_light_color(model(lights.iter().map(|l| color(l.1)).collect()));
                 app.set_edit_light_level(model(lights.iter().map(|l| l.2).collect()));
+                let (mode, level, media) = view::keyboard_edit(settings, &device.capabilities);
+                app.set_edit_backlight_mode(mode);
+                app.set_edit_backlight_level(level);
+                app.set_edit_media_keys(media);
                 app.set_cards(model(cards(device)));
                 editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
             }
@@ -454,7 +458,7 @@ fn show_device(app: &AppWindow, index: usize) {
                 show_message(
                     app,
                     &format!(
-                        "Die Werte ließen sich nicht lesen ({e}). Funkmäuse kurz bewegen und Feder neu öffnen."
+                        "Die Werte ließen sich nicht lesen ({e}). Funkgeräte kurz bewegen oder eine Taste drücken und Feder neu öffnen."
                     ),
                     Tone::Warning,
                 );
@@ -501,6 +505,12 @@ fn wanted(app: &AppWindow) -> Option<feder_core::DeviceSettings> {
         if !state.editor.edits.is_empty() {
             wanted.buttons = state.editor.edits.clone();
         }
+        (wanted.backlight, wanted.media_keys) = view::keyboard_wanted(
+            app.get_edit_backlight_mode(),
+            app.get_edit_backlight_level(),
+            app.get_edit_media_keys(),
+            current,
+        );
         Some(wanted)
     })
 }
@@ -661,6 +671,21 @@ fn cards(d: &DeviceView) -> Vec<Card> {
                 kind: CardKind::Buttons,
                 title: "Tasten".into(),
                 subtitle: "Belegung im Speicher der Maus; gilt auch ohne Feder und an anderen PCs".into(),
+                ..Default::default()
+            }),
+            Capability::Backlight { levels } => Some(Card {
+                kind: CardKind::Backlight,
+                title: "Tastaturbeleuchtung".into(),
+                subtitle: "Automatisch nach Umgebungslicht oder eine feste Helligkeit; die Tastatur speichert die Einstellung selbst".into(),
+                options: texts(&view::BACKLIGHT_MODES),
+                minimum: 1.0,
+                maximum: f32::from(*levels),
+                ..Default::default()
+            }),
+            Capability::FnLock => Some(Card {
+                kind: CardKind::Fnlock,
+                title: "Sonderfunktionen auf F1–F12".into(),
+                subtitle: "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus (Medien, Helligkeit …), mit Fn kommen F1–F12 (Werkseinstellung). Gilt für den aktuellen Easy-Switch-Kanal; Fn+Esc schaltet an der Tastatur um.".into(),
                 ..Default::default()
             }),
             Capability::Lighting { zones } => {

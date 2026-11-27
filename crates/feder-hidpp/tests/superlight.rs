@@ -35,6 +35,7 @@ fn probe_fixture(name: &str) -> (ProbeResult, usize) {
         Options {
             settings: false,
             onboard: false,
+            keyboard: false,
         },
     )
 }
