@@ -19,14 +19,14 @@ usb = "046D:C54D"
 name = "LIGHTSPEED Receiver (PRO X SUPERLIGHT 2)"
 kind = "lightspeed"
 slots = 2
-status = "research"
+status = "verified" # fixtures/hidpp/pro-x-superlight-2
 
 [[receiver]]
 usb = "046D:C548"
 name = "Logi Bolt Receiver"
 kind = "bolt"
 slots = 6
-status = "research"
+status = "verified" # fixtures/hidpp/mx-keys-s
 
 [[device]]
 id = "logitech-pro-x-superlight"
@@ -47,10 +47,10 @@ short_name = "Superlight 2"
 vendor = "Logitech"
 kind = "mouse"
 family = "hidpp20"
-status = "research"
+status = "verified"
 match = [{ wpid = 0x40A9 }, { usb = "046D:C09B" }]
 expect = ["battery", "dpi", "polling_rate", "onboard_profiles"]
-notes = "Ships with receiver C54D. Uses 0x2202 (DPI) and 0x8061 (report rate)."
+notes = "Verified via receiver C54D (HID++ 4.2, 'PRO X 2', 0x2202 + 0x8061, 100-44000 DPI, up to 8 kHz). Wired PID C09B unverified."
 
 [[device]]
 id = "logitech-mx-keys-s"
@@ -59,8 +59,8 @@ short_name = "MX Keys S"
 vendor = "Logitech"
 kind = "keyboard"
 family = "hidpp20"
-status = "research"
+status = "verified"
 match = [{ wpid = 0xB378 }, { bt = "046D:B378" }, { bt = "046D:B380" }]
 expect = ["battery", "backlight", "fn_lock"]
 quirks = ["fn_lock_needs_explicit_host"]
-notes = "Bolt WPID inferred. BLE collection FF43/0202 unverified. B380 = B2B variant."
+notes = "Verified via Bolt C548 (HID++ 4.5, WPID B378). Direct Bluetooth (FF43/0202) unverified. B380 = B2B variant."

@@ -32,5 +32,5 @@ Replay-Tests.
 |---|---|---|---|
 | 2 | PRO X SUPERLIGHT (Empfänger C547) | A | Mitschnitt wach und schlafend, Replay, Bereinigung — **erledigt 2026-11-26** |
 | 3 | EarFun Free Pro 3, MOMENTUM 4 | A | Akku über Windows, Verbindungswechsel — **erledigt 2026-11-27** (inkl. sofortiger Akku-Events, siehe `docs/protocols/bluetooth.md`) |
-| 4 | PRO X SUPERLIGHT 2 (C54D), MX Keys S (Bolt C548 und Bluetooth) | A oder B | Feature-Tabellen, Akku-Events, DPI/Polling lesen |
+| 4 | PRO X SUPERLIGHT 2 (C54D), MX Keys S (Bolt C548 und Bluetooth) | A | Feature-Tabellen, Akku-Events, DPI/Polling lesen — **erledigt 2026-11-27** für Bolt; MX Keys S direkt per Bluetooth noch offen |
 | 5 | Naga V2 HyperSpeed (Dongle), Naga X, DeathAdder Essential | A oder B | Feature-Reports, Akku, DPI/Polling lesen |

@@ -39,3 +39,39 @@ Captures: `fixtures/hidpp/pro-x-superlight/receiver-c547-awake.fcap`,
 | Unified battery 0x1004 fn 0 | `0F 03`: supports critical/low/good/full levels, rechargeable, percentage. |
 | Unified battery 0x1004 fn 1 | `1E 02 00 00`: **30 %**, level 0x02 (low), discharging, no external power. |
 | Battery features | No 0x1000 or 0x1001: the voltage curve is not needed for this mouse. |
+
+## LIGHTSPEED receiver 046D:C54D + PRO X SUPERLIGHT 2 (2026-11-27)
+
+Capture: `fixtures/hidpp/pro-x-superlight-2/receiver-c54d-awake.fcap`.
+
+| Fact | Detail |
+|---|---|
+| Receiver | Same HID++ collections as C547. Register 0x00 reads `00 01 00` (wireless notifications **on**, unlike the C547). Pairing slot 1: WPID **0x40A9**, kind 2 (mouse). |
+| Mouse | HID++ **4.2**, name "PRO X 2", 33 features (0x1004 v5, **0x2202**, **0x8061**, 0x8100, 0x8090, 0x2250, 0x2251, 0x80E0, 0x1602, ...). |
+| Battery | 0x1004 status `10 01 00 00`: 16 %, level 0x01 (critical), discharging. |
+| DPI (0x2202) | fn 2 (sensor 0, direction 0, page n) returns a byte stream of ranges spread over pages of 13 bytes (`[sensor, direction, page]` + data). Decoded: 100-200/1, 200-500/2, 500-1000/5, 1000-2000/10, 2000-5000/20, 5000-10000/50, 10000-20000/100, 20000-32000/125, 32000-44000/200, then 0. fn 5 (sensor 0): `00 03 20 03 20 03 20 03 20 02` = X 800, default X 800, Y 800, default Y 800, LOD 2. |
+| Report rate (0x8061) | fn 1: `00 7F` = mask for 125 Hz ... 8 kHz (bit 0 = 125 Hz). fn 2: `03` = index 3 = **1000 Hz**. |
+| Profile mode (0x8100) | fn 2: `01` = onboard. |
+
+## Logi Bolt receiver 046D:C548 + MX Keys S (2026-11-27)
+
+Captures: `fixtures/hidpp/mx-keys-s/bolt-c548-awake.fcap`, `bolt-c548-asleep.fcap`.
+
+| Fact | Detail |
+|---|---|
+| Receiver | MI_02 with `FF00:0001` (7/7) and `FF00:0002` (20/20), plus a digitizer collection on MI_03. Register 0x00: wireless notifications on. |
+| Pairing | Register 0xB5 sub 0x51: `51 01 78 B3 ...` = kind 1 (keyboard), WPID **0xB378** little-endian; bytes from report offset 8 (unit ID and unknown) are redacted. Slots 2-6 answer with an error. |
+| Keyboard | HID++ **4.5**, name "MX Keys S", 34 features incl. 0x1004 v3, 0x1982 v3 (backlight), 0x40A3 (Fn inversion), 0x1814/0x1815, 0x00C3 (firmware update, never touched). |
+| Battery | 50 %, discharging. |
+| Sleeping keyboard | Ping answers with an error (offline) until a key is pressed. |
+
+## Notifications (both receivers, `feder-probe listen`, 2026-11-27)
+
+| Action | Reports received |
+|---|---|
+| Hands near the MX Keys S | 0x1982 event 0 several times per second (backlight/proximity). Ignored by Feder. |
+| MX Keys S switched off | `10 01 41 10 41 78 B3` (0x41, byte 4 bit 6 set = link down). |
+| MX Keys S switched on | `10 01 41 10 01 78 B3` (link up), 0x1D4B event 0, then 0x1004 event 0 three times as the estimate settles (60, 55, 50 %). |
+| SUPERLIGHT 2 switched off | `10 01 41 11 62 A9 40` (link down). |
+| SUPERLIGHT 2 switched on | 0x1D4B event 0, `10 01 41 11 A2 A9 40` (link up), 0x2202 event 0 (DPI 800), 0x8061 event 0 (index 3), 0x1004 event 0 (14 %, critical). |
+| SUPERLIGHT 2 waking from sleep (moved) | **Nothing.** Feder therefore asks paired devices without a known level again every 2 minutes. |

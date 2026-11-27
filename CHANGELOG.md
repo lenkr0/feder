@@ -41,3 +41,19 @@ All notable changes to Feder are documented here. The format follows
   level of the last 2 minutes instead of flickering.
 - The tray rescans devices after waking from sleep.
 - `feder-probe bluetooth` lists paired Bluetooth devices as Feder sees them.
+- Logitech devices in the tray: battery of every device on a LIGHTSPEED or
+  Bolt receiver (and directly connected HID++ devices). One sleeping worker
+  thread per receiver reacts to battery events and connection notifications;
+  devices that disconnect keep their last level, shown faded. Fallback: a
+  check every 5 minutes, and every 2 minutes for paired devices that have not
+  answered yet (a LIGHTSPEED mouse waking up sends no notification).
+- Reading DPI (0x2201/0x2202, including staggered step ranges), report rate
+  (0x8060/0x8061) and profile mode (0x8100); shown by `feder-probe`.
+- `feder-probe listen` prints HID++ notifications without sending anything.
+- Detection of Logitech G HUB, Logi Options+ and Razer Synapse: warning once
+  and a line in the tray menu.
+- Tray icons keep a stable ID per device, so icons pinned to the taskbar stay
+  pinned across restarts.
+- Release workflow: tag `v*` builds, packages (ZIP with all three programs,
+  SHA256 checksums) and publishes a GitHub release with notes from this file.
+- Fixtures: PRO X SUPERLIGHT 2 (C54D) and MX Keys S (Bolt C548).
