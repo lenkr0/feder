@@ -102,11 +102,34 @@ from the original 006E.
   gamma-corrects screen colours (exponent 2.2) before writing them.
 - Not written yet: the DeathAdder Essential's single-colour logo.
 
+## Button assignments (read-only, 2026-11-27)
+
+Captures: `fixtures/razer/naga-x/usb-0096-buttons.fcap`,
+`fixtures/razer/naga-v2-hyperspeed/dongle-00b4-buttons.fcap`.
+
+| Command | Arguments | Observed |
+|---|---|---|
+| 02:84 control list | size 0x16 → `count, id…` | Naga X: 18 controls (`01 02 03 60 40…4B 09 0A`); Naga V2 HS: 21 (`01 02 03 34 35 0B 0C 40…4B 09 0A`) |
+| 02:8C assignment | `bank id layer`, size 0x0A → `bank id status f0…f6` | bank 0 (active) equals bank 1 (stored) on both mice; HyperShift layer equals the normal layer (factory state) |
+
+Factory functions (7 bytes):
+
+| Control | Naga X | Naga V2 HyperSpeed |
+|---|---|---|
+| Side buttons 1–12 (`40`–`4B`) | `02 02 00 <usage>`: keys 1–0, `2D`, `2E` (on a German layout ß and ´) | `02 01 00 <usage>`: the same keys in the short form |
+| DPI | `60`: `06 01 06` (cycle stages) | `0B`/`0C`: `06 01 01` / `06 01 02` (up/down) |
+| Wheel tilt | – | `34`/`35`: `0E 01 68 00 14` / `0E 01 69 00 14` |
+| Wheel, clicks | `01 01 09/0A`, `01 01 01/02/03` | the same |
+
+Writing (`02:0C` to bank 1, HyperShift layer first, then the normal layer, then compare banks 0
+and 1) follows OpenNaga's procedure verified on the Naga V2 HyperSpeed. **Feder has not written
+an assignment to a real mouse yet.**
+
 ## Still open
 
 - Whether a battery query wakes a sleeping Naga V2 HyperSpeed (needs a test
   with the mouse untouched for longer than its sleep timer).
 - Battery of the Naga V2 HyperSpeed over Bluetooth (068E:00B5).
 - Behaviour with Razer Synapse and its filter drivers installed.
-- Lighting (txid 0x3F on the DeathAdder Essential), button assignments and
-  onboard storage: read-only probing of these follows in later phases.
+- Writing button assignments on a real mouse (planned test: FF14 hotbars on the Naga V2
+  HyperSpeed, HyperShift on "DPI down", Ctrl layer).

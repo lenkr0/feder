@@ -30,7 +30,7 @@ GPL-3.0-or-later.
 | [OpenLogi](https://crates.io/crates/openlogi-hidpp) | MIT OR Apache-2.0 / 0BSD | Logitech HID++ facts |
 | Linux `hid-logitech-hidpp` | GPL-2.0-only | Logitech HID++ facts |
 | [OpenRazer](https://github.com/openrazer/openrazer) | GPL-2.0-or-later | Razer protocol facts |
-| [OpenNaga](https://github.com/Zer0codestuff/OpenNaga) | MIT | Razer Naga side buttons; DPI and polling-rate command layout (facts, no code) |
+| [OpenNaga](https://github.com/Zer0codestuff/OpenNaga) | MIT | Razer Naga side buttons: assignment commands, banks, write order; DPI and polling-rate command layout (facts, no code) |
 | [secbird](https://github.com/infinityInfinite/secbird) | MIT OR Apache-2.0 | Razer on Windows; DPI-stage write layout (facts, no code) |
 | [momentumctl](https://codeberg.org/galen/momentumctl) | MIT | Sennheiser protocol facts |
 | [sennheiser-desktop-client PROTOCOL.md](https://github.com/Oein/sennheiser-desktop-client) | no license | Sennheiser protocol facts |
