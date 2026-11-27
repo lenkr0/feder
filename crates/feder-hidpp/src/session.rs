@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use feder_core::transport::HidTransport;
@@ -35,7 +36,12 @@ pub struct Session<T> {
     short_ok: bool,
     long_ok: bool,
     timeout: Duration,
+    /// Reports that arrived while waiting for a reply (device events).
+    events: VecDeque<Vec<u8>>,
 }
+
+/// At most this many unhandled events are kept.
+const MAX_QUEUED_EVENTS: usize = 64;
 
 impl<T: HidTransport> Session<T> {
     pub fn new(transport: T, swid: u8) -> Self {
@@ -53,6 +59,7 @@ impl<T: HidTransport> Session<T> {
             short_ok,
             long_ok,
             timeout: Duration::from_millis(800),
+            events: VecDeque::new(),
         }
     }
 
@@ -98,10 +105,26 @@ impl<T: HidTransport> Session<T> {
                     if let Some(result) = matcher(&buf[..n]) {
                         return result;
                     }
+                    if self.events.len() < MAX_QUEUED_EVENTS {
+                        self.events.push_back(buf[..n].to_vec());
+                    }
                 }
                 None => return Err(HidppError::Timeout),
             }
         }
+    }
+
+    /// Returns the next device event: one that arrived during an earlier
+    /// request, or the next input report within `timeout`.
+    pub fn next_event(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, HidppError> {
+        if let Some(event) = self.events.pop_front() {
+            return Ok(Some(event));
+        }
+        let mut buf = [0u8; 64];
+        Ok(self
+            .transport
+            .read_input(&mut buf, timeout)?
+            .map(|n| buf[..n].to_vec()))
     }
 
     /// HID++ 2.0 feature call. Returns the reply parameters (report bytes 4..).

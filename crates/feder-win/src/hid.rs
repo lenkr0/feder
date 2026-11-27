@@ -15,7 +15,7 @@ use std::io;
 use std::ptr;
 use std::time::Duration;
 
-use feder_core::transport::{Collection, HidInfo, HidTransport};
+use feder_core::transport::{Collection, HidCandidate, HidInfo, HidProvider, HidTransport};
 use feder_core::{Error, Result};
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     CM_GET_DEVICE_INTERFACE_LIST_PRESENT, CM_Get_Device_IDW, CM_Get_Device_Interface_List_SizeW,
@@ -55,15 +55,7 @@ pub struct HidDevice {
     paths: Vec<(String, Collection)>,
 }
 
-/// How to open the collections of a device.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpenMode {
-    /// Read and write input/output reports (vendor collections).
-    ReadWrite,
-    /// Feature reports only. Works on mouse and keyboard collections that
-    /// Windows opens exclusively.
-    FeatureOnly,
-}
+pub use feder_core::transport::OpenMode;
 
 impl HidDevice {
     /// Opens the collections selected by `filter`.
@@ -98,6 +90,35 @@ impl HidDevice {
         let mut info = self.info.clone();
         info.collections = cols.iter().map(|c| c.caps).collect();
         Ok(WinHid { info, cols })
+    }
+}
+
+/// [`HidProvider`] backed by Windows.
+#[derive(Debug, Default)]
+pub struct WinHidProvider;
+
+impl HidProvider for WinHidProvider {
+    fn list(&self) -> Result<Vec<HidCandidate>> {
+        Ok(enumerate()?
+            .into_iter()
+            .map(|d| HidCandidate {
+                key: d.anon_id,
+                info: d.info,
+            })
+            .collect())
+    }
+
+    fn open(
+        &self,
+        key: &str,
+        mode: OpenMode,
+        filter: &dyn Fn(&Collection) -> bool,
+    ) -> Result<Box<dyn HidTransport>> {
+        let device = enumerate()?
+            .into_iter()
+            .find(|d| d.anon_id == key)
+            .ok_or_else(|| Error::Io(io::Error::other("HID interface disappeared")))?;
+        Ok(Box::new(device.open(mode, filter)?))
     }
 }
 

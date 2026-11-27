@@ -123,6 +123,37 @@ impl<T: HidTransport + ?Sized> HidTransport for Box<T> {
     }
 }
 
+/// How to open the collections of a HID interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenMode {
+    /// Read and write input/output reports (vendor collections).
+    ReadWrite,
+    /// Feature reports only. Works on mouse and keyboard collections that
+    /// Windows opens exclusively.
+    FeatureOnly,
+}
+
+/// A HID interface found on the system.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HidCandidate {
+    /// Anonymous, stable key of the interface (no serial number).
+    pub key: String,
+    pub info: HidInfo,
+}
+
+/// Lists and opens HID interfaces: Windows in production, fakes in tests.
+pub trait HidProvider: Send + Sync + fmt::Debug {
+    fn list(&self) -> Result<Vec<HidCandidate>>;
+
+    /// Opens the collections of interface `key` that pass `filter`.
+    fn open(
+        &self,
+        key: &str,
+        mode: OpenMode,
+        filter: &dyn Fn(&Collection) -> bool,
+    ) -> Result<Box<dyn HidTransport>>;
+}
+
 /// A bidirectional byte stream (Bluetooth RFCOMM).
 pub trait ByteStream: Send + fmt::Debug {
     fn write_all(&mut self, data: &[u8]) -> Result<()>;
