@@ -9,7 +9,7 @@ use feder_core::{Battery, ChargeState};
 use feder_razer::RazerPolicy;
 use feder_razer::probe::{self, RazerReport};
 
-fn probe_fixture(path: &str) -> RazerReport {
+fn replay_fixture(path: &str) -> RazerReport {
     let full = format!("{}/../../fixtures/razer/{path}", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"));
     let replay = Replay::new(&Capture::parse(&text).unwrap()).unwrap();
@@ -20,6 +20,11 @@ fn probe_fixture(path: &str) -> RazerReport {
         0,
         "all events of {path} used"
     );
+    report
+}
+
+fn probe_fixture(path: &str) -> RazerReport {
+    let report = replay_fixture(path);
     assert!(report.errors.is_empty(), "{path}: {:?}", report.errors);
     report
 }
@@ -47,6 +52,17 @@ fn naga_v2_hyperspeed_via_dongle() {
     assert_eq!(r.dpi, Some((1600, 1600)));
     assert_eq!(r.dpi_stages, Some((3, STAGES.to_vec())));
     assert_eq!(r.polling_hz, Some(1000));
+}
+
+#[test]
+fn naga_v2_hyperspeed_switched_off() {
+    // The dongle answers every transaction ID with status 4 (no response).
+    let r = replay_fixture("naga-v2-hyperspeed/dongle-00b4-off.fcap");
+    assert_eq!(r.db_id, Some("razer-naga-v2-hyperspeed"));
+    assert_eq!(r.txid, None);
+    assert_eq!(r.battery, None);
+    assert_eq!(r.errors.len(), 3, "{:?}", r.errors);
+    assert!(r.errors.iter().all(|e| e.contains("no response")));
 }
 
 #[test]

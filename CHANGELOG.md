@@ -65,5 +65,5 @@ All notable changes to Feder are documented here. The format follows
   sleeping mouse keeps its last level, shown faded. Wired Razer mice are
   recognised but get no tray icon.
 - `feder-probe` reads Razer mice (`list`, `capture`, `report`, `replay`).
-- Fixtures: Naga V2 HyperSpeed (dongle), Naga X and DeathAdder Essential
-  (2021) (`docs/protocols/razer.md`).
+- Fixtures: Naga V2 HyperSpeed (dongle, mouse on and switched off), Naga X
+  and DeathAdder Essential (2021) (`docs/protocols/razer.md`).

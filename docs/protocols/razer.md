@@ -20,7 +20,8 @@ drivers were installed.
 
 ## Naga V2 HyperSpeed on its HyperSpeed dongle 1532:00B4
 
-Capture: `fixtures/razer/naga-v2-hyperspeed/dongle-00b4.fcap` (mouse awake).
+Captures: `fixtures/razer/naga-v2-hyperspeed/dongle-00b4.fcap` (mouse on),
+`dongle-00b4-off.fcap` (mouse switched off).
 
 | Fact | Detail |
 |---|---|
@@ -36,7 +37,9 @@ Capture: `fixtures/razer/naga-v2-hyperspeed/dongle-00b4.fcap` (mouse awake).
 | DPI (04:85, size 7, arg `00`) | `00 06 40 06 40` = **1600 × 1600** |
 | DPI stages (04:86, arg `01`) | `01 03 05`, then five 7-byte entries: 400, 800, 1600, 3200, 6400 (X = Y), stage IDs 1–5, **active 3**. |
 | Polling rate (00:85) | `01` = **1000 Hz** |
-| Tray | Battery appears in the tray, polled every 5 minutes. |
+| Mouse switched off | The dongle stays enumerated and answers every request, with any transaction ID, on the first GET with status **0x04** and the arguments zeroed. |
+| Idle mouse | More than 5 minutes after the last capture (sleep timer 300 s) the dongle still answered every read with real values. Either the mouse was still awake or the request woke it; not yet told apart. |
+| Tray | Battery appears in the tray, polled every 5 minutes. With the mouse switched off, the next poll keeps the last level and marks it stale: the icon is drawn faded and the tooltip says "(asleep)". |
 
 ## Naga X 1532:0096 (wired)
 
@@ -69,8 +72,8 @@ from the original 006E.
 
 ## Still open
 
-- What the dongle answers while the Naga V2 HyperSpeed sleeps (research:
-  status 0x04), and whether a battery query wakes the mouse.
+- Whether a battery query wakes a sleeping Naga V2 HyperSpeed (needs a test
+  with the mouse untouched for longer than its sleep timer).
 - Battery of the Naga V2 HyperSpeed over Bluetooth (068E:00B5).
 - Behaviour with Razer Synapse and its filter drivers installed.
 - Lighting (txid 0x3F on the DeathAdder Essential), button assignments and
