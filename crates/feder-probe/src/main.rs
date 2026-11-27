@@ -27,6 +27,7 @@ feder-probe - diagnostics for Feder (read-only)
 
 USAGE:
     feder-probe list                     List HID interfaces
+    feder-probe bluetooth                List paired Bluetooth devices as Feder sees them
     feder-probe capture [DEVICE] [-o F]  Record a read-only capture (.fcap)
     feder-probe report [DEVICE] [-o F]   Capture plus a Markdown report for GitHub issues
     feder-probe replay FILE              Run the probe against a capture (no hardware)
@@ -43,6 +44,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("list") => list(),
+        Some("bluetooth" | "bt") => bluetooth(),
         Some("capture") => capture(&args[1..], false),
         Some("report") => capture(&args[1..], true),
         Some("replay") => replay(&args[1..]),
@@ -76,6 +78,42 @@ fn list() -> Result<(), String> {
         }
     }
     println!("\n{} interfaces", devices.len());
+    Ok(())
+}
+
+fn bluetooth() -> Result<(), String> {
+    let devices = feder_win::bt::enumerate().map_err(|e| e.to_string())?;
+    println!(
+        "Paired Bluetooth devices (addresses are not shown):
+"
+    );
+    for d in &devices {
+        let battery = d
+            .battery
+            .map_or_else(|| "-".to_owned(), |b| format!("{b} %"));
+        let updated = d
+            .battery_updated
+            .map(|t| format!(" (updated {})", utc_timestamp(t)))
+            .unwrap_or_default();
+        let db = db::find_bluetooth_name(&d.name)
+            .map(|def| format!("  database: {}", def.name))
+            .unwrap_or_default();
+        println!(
+            "{:<32} {:<9} {:<12} battery {battery}{updated}{db}",
+            d.name,
+            if d.low_energy { "LE" } else { "Classic" },
+            if d.connected {
+                "connected"
+            } else {
+                "not connected"
+            },
+        );
+    }
+    println!(
+        "
+{} devices",
+        devices.len()
+    );
     Ok(())
 }
 
