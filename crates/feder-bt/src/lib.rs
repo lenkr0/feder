@@ -6,10 +6,10 @@
 //! wakes its radio. Vendor control protocols (noise cancelling, EQ) follow in
 //! phase 9 and will only run while the configuration window is open.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use feder_core::db::{self, DeviceDef};
 use feder_core::{
@@ -20,6 +20,12 @@ use feder_core::{
 /// How often a connected headset's battery is re-read in case Windows does
 /// not report a change. Only Windows' cached value is read.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(180);
+
+/// True wireless earbuds report the level of whichever bud is talking to the
+/// host, so the value can alternate (e.g. 100 / 90 within seconds). Feder
+/// shows the lowest value seen within this window: the weaker bud runs out
+/// first, and the icon does not flicker.
+pub const SMOOTHING_WINDOW: Duration = Duration::from_secs(120);
 
 /// What the backend needs to know about one paired Bluetooth device.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +139,7 @@ struct Headset {
     anon: String,
     source: Arc<dyn BtSource>,
     capabilities: Vec<Capability>,
+    history: VecDeque<(Instant, u8)>,
 }
 
 impl Headset {
@@ -154,6 +161,7 @@ impl Headset {
             anon: s.id.clone(),
             source,
             capabilities: vec![Capability::Battery],
+            history: VecDeque::new(),
         }
     }
 }
@@ -174,15 +182,29 @@ impl Device for Headset {
             .into_iter()
             .find(|s| s.id == self.anon)
             .and_then(|s| s.battery);
+        let Some(level) = level else {
+            return Ok(Some(Battery::unknown()));
+        };
+        let shown = smoothed(&mut self.history, Instant::now(), level);
         // The hands-free profile reports no charging state.
-        Ok(Some(level.map_or_else(Battery::unknown, |p| {
-            Battery::new(p, ChargeState::Unknown)
-        })))
+        Ok(Some(Battery::new(shown, ChargeState::Unknown)))
     }
 
     fn poll_interval(&self) -> Option<Duration> {
         Some(POLL_INTERVAL)
     }
+}
+
+/// Adds a reading and returns the lowest level within [`SMOOTHING_WINDOW`].
+fn smoothed(history: &mut VecDeque<(Instant, u8)>, now: Instant, level: u8) -> u8 {
+    history.push_back((now, level));
+    while history
+        .front()
+        .is_some_and(|(t, _)| now.duration_since(*t) > SMOOTHING_WINDOW)
+    {
+        history.pop_front();
+    }
+    history.iter().map(|(_, l)| *l).min().unwrap_or(level)
 }
 
 #[cfg(test)]
@@ -271,6 +293,19 @@ mod tests {
         };
         assert_eq!(dev.info().kind, DeviceKind::Headset);
         assert_eq!(dev.info().db_id, None);
+    }
+
+    #[test]
+    fn alternating_earbud_levels_do_not_flicker() {
+        let start = Instant::now();
+        let mut history = VecDeque::new();
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert_eq!(smoothed(&mut history, at(0), 100), 100);
+        assert_eq!(smoothed(&mut history, at(4), 90), 90);
+        assert_eq!(smoothed(&mut history, at(25), 100), 90, "no jump back");
+        assert_eq!(smoothed(&mut history, at(26), 90), 90);
+        // Two minutes after the last low reading, a higher value shows again.
+        assert_eq!(smoothed(&mut history, at(150), 100), 100);
     }
 
     #[test]
