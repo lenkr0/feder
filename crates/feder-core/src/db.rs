@@ -65,6 +65,19 @@ pub struct RazerParams {
     pub delay_ms: u8,
     /// Highest DPI of the sensor.
     pub max_dpi: u32,
+    /// Lighting zones.
+    pub leds: &'static [Led],
+}
+
+/// One lighting zone of a Razer device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Led {
+    /// LED ID in lighting commands.
+    pub id: u8,
+    /// Zone name ("scroll wheel", "logo", ...).
+    pub name: &'static str,
+    /// `false` for single-colour LEDs.
+    pub rgb: bool,
 }
 
 impl DeviceDef {

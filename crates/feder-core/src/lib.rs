@@ -27,7 +27,7 @@ pub mod transport;
 pub mod write;
 
 pub use battery::{Battery, ChargeState};
-pub use capability::{Capability, CapabilityKind, NoiseMode};
+pub use capability::{Capability, CapabilityKind, LightZone, NoiseMode};
 pub use device::{
     BackendEvent, Connection, Device, DeviceBackend, DeviceId, DeviceInfo, DeviceKind, Family,
 };
@@ -36,4 +36,5 @@ pub use registry::{DeviceView, Registry, RegistryEvent};
 pub use settings::{Language, Settings};
 pub use write::{
     Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
+    ZoneLight,
 };

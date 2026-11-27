@@ -20,12 +20,12 @@ pub fn access(class: u8, id: u8) -> Access {
         | (0x04, 0x85 | 0x86)
         // Battery level, low-battery threshold, idle time, charging.
         | (0x07, 0x80 | 0x81 | 0x83 | 0x84)
-        // LED brightness.
-        | (0x0F, 0x84)
+        // LED effect (experimental read), LED brightness.
+        | (0x0F, 0x82 | 0x84)
         // Button list, button assignment.
         | (0x02, 0x84 | 0x8C) => Access::Read,
-        // DPI, DPI stages, polling rate (stored with VARSTORE).
-        (0x04, 0x05 | 0x06) | (0x00, 0x05) => Access::Write,
+        // DPI, DPI stages, polling rate, LED effect and brightness.
+        (0x04, 0x05 | 0x06) | (0x00, 0x05) | (0x0F, 0x02 | 0x04) => Access::Write,
         _ => Access::Forbidden,
     }
 }

@@ -338,7 +338,18 @@ pub fn demo_specs() -> Vec<MockSpec> {
                     rates_hz: vec![125, 500, 1000],
                 },
                 Capability::Lighting {
-                    zones: vec!["Scroll wheel".into(), "Side buttons".into()],
+                    zones: vec![
+                        crate::LightZone {
+                            id: 0x01,
+                            name: "Scroll wheel".into(),
+                            rgb: true,
+                        },
+                        crate::LightZone {
+                            id: 0x11,
+                            name: "Side buttons".into(),
+                            rgb: true,
+                        },
+                    ],
                 },
                 Capability::ButtonRemap {
                     buttons: 12,

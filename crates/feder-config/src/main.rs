@@ -25,6 +25,9 @@ use feder_win::single_instance::SingleInstance;
 use slint::{CloseRequestResponse, Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use ui::{AppWindow, Theme};
 
+/// How long the window waits for the device thread when closing.
+const EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn main() -> Result<(), slint::PlatformError> {
     let demo = std::env::args().any(|a| a == "--demo");
     if let Some(dir) = feder_win::paths::log_dir() {
@@ -65,12 +68,22 @@ fn main() -> Result<(), slint::PlatformError> {
         });
 
     app.run()?;
+    log::info!("window closed");
 
     if let Some((commands, thread)) = device_thread {
-        // The device thread ends after its current command; a write is never
-        // cut off (the window cannot close while one runs).
+        // The window cannot close while a write runs, so the device thread
+        // only reads now. It gets a few seconds to finish; if a device hangs,
+        // the process ends anyway.
         let _ = commands.send(worker::Command::Quit);
-        let _ = thread.join();
+        let deadline = std::time::Instant::now() + EXIT_WAIT;
+        while !thread.is_finished() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        if thread.is_finished() {
+            let _ = thread.join();
+        } else {
+            log::warn!("device thread still busy after {EXIT_WAIT:?}; exiting anyway");
+        }
     }
     drop(instance);
     if !demo {

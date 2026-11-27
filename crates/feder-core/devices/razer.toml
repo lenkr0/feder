@@ -1,7 +1,8 @@
 # Razer mice (HID feature reports).
 #
 # Research: docs/research/razer.md. Verified on hardware: docs/protocols/razer.md.
-# `razer`: transaction ID, delay in ms between SET and the first GET, highest DPI.
+# `razer`: transaction ID, delay in ms between SET and the first GET, highest DPI,
+# lighting zones (LED ID, name, RGB or single colour).
 
 [[device]]
 id = "razer-naga-v2-hyperspeed"
@@ -27,7 +28,7 @@ family = "razer"
 status = "verified"
 match = [{ usb = "1532:0096" }]
 expect = ["dpi", "polling_rate", "lighting", "button_remap"]
-razer = { txid = 0x1F, delay_ms = 2, max_dpi = 18000 }
+razer = { txid = 0x1F, delay_ms = 2, max_dpi = 18000, leds = [{ id = 0x01, name = "Scroll wheel", rgb = true }, { id = 0x11, name = "Side buttons", rgb = true }] }
 notes = "Feature report on MI_03 (consumer collection 000C:0001). DPI stages answer with txid 0x1F."
 
 [[device]]
@@ -40,7 +41,7 @@ family = "razer"
 status = "research"
 match = [{ usb = "1532:006E" }, { usb = "1532:0071" }]
 expect = ["dpi", "polling_rate", "lighting"]
-razer = { txid = 0xFF, delay_ms = 2, max_dpi = 6400 }
+razer = { txid = 0xFF, delay_ms = 2, max_dpi = 6400, leds = [{ id = 0x04, name = "Logo", rgb = false }, { id = 0x01, name = "Scroll wheel", rgb = false }] }
 notes = "0071 = White Edition. Single-colour green LEDs (logo, scroll wheel). Lighting uses txid 0x3F."
 
 [[device]]
@@ -53,5 +54,5 @@ family = "razer"
 status = "verified"
 match = [{ usb = "1532:0098" }]
 expect = ["dpi", "polling_rate", "lighting"]
-razer = { txid = 0xFF, delay_ms = 2, max_dpi = 6400 }
+razer = { txid = 0xFF, delay_ms = 2, max_dpi = 6400, leds = [{ id = 0x04, name = "Logo", rgb = false }] }
 notes = "Product string is the same as the 006E. Feature report on MI_00 (mouse collection). Answers DPI stages (5 stages)."

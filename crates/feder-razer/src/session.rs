@@ -214,6 +214,18 @@ impl<T: HidTransport> Razer<T> {
         Ok(u16::from_be_bytes([a[0], a[1]]))
     }
 
+    /// Brightness of one LED (0–255), as stored (VARSTORE).
+    pub fn led_brightness(&mut self, led: u8) -> Result<u8, RazerError> {
+        Ok(self.get(0x0F, 0x84, 0x03, &[0x01, led, 0x00])?[2])
+    }
+
+    /// Effect record of one LED as the device reports it (0F:82). Few
+    /// sources mention this read; the probe tries it.
+    pub fn led_effect(&mut self, led: u8) -> Result<Vec<u8>, RazerError> {
+        let a = self.get(0x0F, 0x82, 0x0C, &[0x01, led])?;
+        Ok(a[..12].to_vec())
+    }
+
     /// Low-battery threshold, raw (0–255 scale).
     pub fn low_battery_raw(&mut self) -> Result<u8, RazerError> {
         Ok(self.get(0x07, 0x81, 0x01, &[])?[0])

@@ -41,6 +41,36 @@ impl DpiConfig {
     }
 }
 
+/// Lighting of one zone, as the device stores it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneLight {
+    /// Zone ID (see [`crate::LightZone`]).
+    pub zone: u8,
+    /// 0-255.
+    pub brightness: u8,
+    /// Effect ID: 0 off, 1 static, 2 breathing, 3 spectrum; others are kept as they are.
+    pub effect: u8,
+    /// Effect parameters as the device reports them.
+    pub flags: u8,
+    pub rate: u8,
+    pub colors: Vec<[u8; 3]>,
+}
+
+impl ZoneLight {
+    pub const OFF: u8 = 0;
+    pub const STATIC: u8 = 1;
+    pub const BREATHING: u8 = 2;
+    pub const SPECTRUM: u8 = 3;
+
+    /// Same effect, colours and brightness (flags and rate may differ).
+    pub fn looks_like(&self, other: &ZoneLight) -> bool {
+        self.zone == other.zone
+            && self.brightness == other.brightness
+            && self.effect == other.effect
+            && self.colors == other.colors
+    }
+}
+
 /// The settings Feder can change, as read from a device. `None` means the
 /// device does not have the setting (or it could not be read).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,9 +78,25 @@ impl DpiConfig {
 pub struct DeviceSettings {
     pub dpi: Option<DpiConfig>,
     pub polling_hz: Option<u16>,
+    /// One entry per lighting zone (empty: no lighting).
+    pub lighting: Vec<ZoneLight>,
 }
 
 impl DeviceSettings {
+    /// `true` if `other` shows the same: equal DPI and polling rate, and per
+    /// lighting zone the same effect, colours and brightness (devices may
+    /// store effect flags and rate their own way).
+    pub fn matches(&self, other: &DeviceSettings) -> bool {
+        self.dpi == other.dpi
+            && self.polling_hz == other.polling_hz
+            && self.lighting.len() == other.lighting.len()
+            && self
+                .lighting
+                .iter()
+                .zip(&other.lighting)
+                .all(|(a, b)| a.looks_like(b))
+    }
+
     /// Checks `self` against the device's capabilities.
     pub fn validate(&self, capabilities: &[Capability]) -> Result<()> {
         if let Some(dpi) = &self.dpi {
@@ -79,6 +125,32 @@ impl DeviceSettings {
                 if v < min || v > max || (step > 1 && (v - min) % step != 0) {
                     return Err(Error::InvalidData(format!(
                         "{v} DPI: allowed are {min} to {max} in steps of {step}"
+                    )));
+                }
+            }
+        }
+        if !self.lighting.is_empty() {
+            let zones = capabilities.iter().find_map(|c| match c {
+                Capability::Lighting { zones } => Some(zones),
+                _ => None,
+            });
+            let Some(zones) = zones else {
+                return Err(Error::Unsupported);
+            };
+            for light in &self.lighting {
+                let Some(zone) = zones.iter().find(|z| z.id == light.zone) else {
+                    return Err(Error::InvalidData(format!(
+                        "unknown zone {:#04X}",
+                        light.zone
+                    )));
+                };
+                if light.colors.len() > 2 {
+                    return Err(Error::InvalidData("at most two colours per zone".into()));
+                }
+                if !zone.rgb && light.colors.len() > 1 {
+                    return Err(Error::InvalidData(format!(
+                        "{} has one colour only",
+                        zone.name
                     )));
                 }
             }
@@ -313,7 +385,7 @@ pub struct Applied {
 impl Applied {
     /// The write went through and the device reports the planned values.
     pub fn verified(&self, plan: &WritePlan) -> bool {
-        matches!(&self.outcome, Ok(s) if *s == plan.after)
+        matches!(&self.outcome, Ok(s) if s.matches(&plan.after))
     }
 }
 
@@ -348,7 +420,7 @@ pub fn apply(
     );
     let outcome = device.execute(plan, &consent);
     match &outcome {
-        Ok(read) if *read == plan.after => log::info!("write verified"),
+        Ok(read) if read.matches(&plan.after) => log::info!("write verified"),
         Ok(read) => log::warn!("read back differs: {read:?}, planned {:?}", plan.after),
         Err(e) => log::warn!("write failed: {e}"),
     }
@@ -384,6 +456,7 @@ mod tests {
                 active,
             }),
             polling_hz: Some(hz),
+            lighting: Vec::new(),
         }
     }
 

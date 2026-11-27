@@ -202,6 +202,7 @@ impl HidppConfig {
                 active: values.default_stage,
             }),
             polling_hz: Some(values.rate_hz),
+            lighting: Vec::new(),
         })
     }
 

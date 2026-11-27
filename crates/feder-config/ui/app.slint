@@ -554,37 +554,96 @@ component Swatch inherits Rectangle {
     }
 }
 
-component ZoneRow inherits HorizontalLayout {
+// One lighting zone: effect, colour (RGB zones) and brightness.
+component ZoneLightRow inherits VerticalLayout {
     in property <string> zone;
-    in-out property <color> current;
-    private property <[color]> palette: [#ff4d4f, #ff9f1a, #ffd60a, #2ed573, #18dcff, #3b82f6, #a55eea, #ffffff];
-    spacing: 10px;
-    Text {
-        text: root.zone;
-        min-width: 140px;
-        font-size: 13px;
-        color: Theme.text;
-        vertical-alignment: center;
+    in property <bool> rgb;
+    in property <[string]> effects;
+    in property <[color]> palette;
+    in-out property <int> effect;
+    in-out property <color> tint;
+    in-out property <float> level;
+    callback edited();
+    changed level => {
+        root.edited();
     }
-    for c in root.palette: Swatch {
-        swatch: c;
-        selected: c == root.current;
-        clicked => {
-            root.current = c;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 16px;
+        Text {
+            text: root.zone;
+            min-width: 120px;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        Segmented {
+            options: root.effects;
+            selected <=> root.effect;
+            activated => {
+                root.edited();
+            }
+        }
+    }
+    if root.rgb && (root.effect == 1 || root.effect == 2): HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        padding-left: 136px;
+        for c in root.palette: Swatch {
+            swatch: c;
+            selected: c == root.tint;
+            clicked => {
+                root.tint = c;
+                root.edited();
+            }
+        }
+    }
+    if root.effect != 0: HorizontalLayout {
+        spacing: 12px;
+        padding-left: 136px;
+        Glyph { text: "\u{E706}"; font-size: 14px; color: Theme.subtle; width: 18px; }
+        FSlider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: 100;
+            step: 1;
+            value <=> root.level;
+        }
+        Text {
+            text: round(root.level) + " %";
+            min-width: 44px;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-alignment: right;
         }
     }
 }
 
+// Lighting card: `card.labels` are the zones, `card.values[i] > 0` marks RGB
+// zones, `card.options` the effects and `card.colors` the colour palette.
 component LightingContent inherits VerticalLayout {
     in property <Card> card;
-    spacing: 14px;
-    for zone[i] in root.card.labels: ZoneRow {
+    in-out property <[int]> effects;
+    in-out property <[color]> colors;
+    in-out property <[float]> levels;
+    callback edited();
+    spacing: 20px;
+    for zone[i] in root.card.labels: ZoneLightRow {
         zone: zone;
-        current: root.card.colors[i];
-    }
-    Segmented {
-        options: root.card.options;
-        selected: root.card.selected;
+        rgb: root.card.values[i] > 0;
+        effects: root.card.options;
+        palette: root.card.colors;
+        effect: root.effects[i];
+        tint: root.colors[i];
+        level: root.levels[i];
+        edited => {
+            root.effects[i] = self.effect;
+            root.colors[i] = self.tint;
+            root.levels[i] = self.level;
+            root.edited();
+        }
     }
 }
 
@@ -1001,6 +1060,10 @@ export component AppWindow inherits Window {
     in-out property <[float]> edit-stages;
     in-out property <int> edit-active;
     in-out property <int> edit-polling;
+    // Per lighting zone: effect index, colour, brightness in percent.
+    in-out property <[int]> edit-light-effect;
+    in-out property <[color]> edit-light-color;
+    in-out property <[float]> edit-light-level;
     // The edited values differ from the device.
     in property <bool> dirty;
     // The device thread is working (planning, writing).
@@ -1231,7 +1294,15 @@ export component AppWindow inherits Window {
                         if card.kind == CardKind.lighting: CardFrame {
                             title: card.title;
                             subtitle: card.subtitle;
-                            LightingContent { card: card; }
+                            LightingContent {
+                                card: card;
+                                effects <=> root.edit-light-effect;
+                                colors <=> root.edit-light-color;
+                                levels <=> root.edit-light-level;
+                                edited => {
+                                    root.edited();
+                                }
+                            }
                         }
                         if card.kind == CardKind.buttons: CardFrame {
                             title: card.title;

@@ -3,10 +3,10 @@
 
 use feder_core::mock::{self, MockSpec};
 use feder_core::{Capability, Connection, DeviceKind as CoreKind, NoiseMode};
-use slint::{Color, ComponentHandle};
+use slint::{Color, ComponentHandle, Model};
 
 use crate::ui::{AppWindow, Card, CardKind, DeviceItem, DeviceKind};
-use crate::{model, texts};
+use crate::{model, texts, view};
 
 /// Fills the window with the demo devices.
 pub fn show(app: &AppWindow) {
@@ -43,6 +43,22 @@ fn show_page(app: &AppWindow, cards: &[Card]) {
             .find(|c| c.kind == CardKind::Polling)
             .map_or(0, |c| c.selected),
     );
+    let zones = cards
+        .iter()
+        .find(|c| c.kind == CardKind::Lighting)
+        .map_or(0, |c| c.labels.row_count());
+    app.set_edit_light_effect(model(vec![1; zones]));
+    app.set_edit_light_color(model(
+        [
+            Color::from_rgb_u8(0x2E, 0xD5, 0x73),
+            Color::from_rgb_u8(0x3B, 0x82, 0xF6),
+        ]
+        .into_iter()
+        .cycle()
+        .take(zones)
+        .collect(),
+    ));
+    app.set_edit_light_level(model(vec![100.0; zones]));
     app.set_cards(model(cards.to_vec()));
 }
 
@@ -134,18 +150,26 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                     }
                 }
                 Capability::Lighting { zones } => {
-                    let refs: Vec<&str> = zones.iter().map(|z| zone_label(z)).collect();
+                    let refs: Vec<&str> = zones.iter().map(|z| view::zone_label(&z.name)).collect();
                     Card {
                         labels: texts(&refs),
-                        colors: model(vec![
-                            Color::from_rgb_u8(0x2e, 0xd5, 0x73),
-                            Color::from_rgb_u8(0x3b, 0x82, 0xf6),
-                        ]),
-                        options: texts(&["Statisch", "Atmen", "Spektrum", "Welle"]),
+                        values: model(
+                            zones
+                                .iter()
+                                .map(|z| if z.rgb { 1.0 } else { 0.0 })
+                                .collect(),
+                        ),
+                        colors: model(
+                            view::PALETTE
+                                .iter()
+                                .map(|&[r, g, b]| Color::from_rgb_u8(r, g, b))
+                                .collect(),
+                        ),
+                        options: texts(&view::EFFECTS),
                         ..card(
                             CardKind::Lighting,
                             "Beleuchtung",
-                            "Farbe und Effekt je Zone",
+                            "Effekt, Farbe und Helligkeit je Zone",
                         )
                     }
                 }
@@ -265,14 +289,4 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
             })
         })
         .collect()
-}
-
-/// German labels for lighting zones reported by devices.
-fn zone_label(zone: &str) -> &str {
-    match zone {
-        "Scroll wheel" => "Mausrad",
-        "Side buttons" => "Seitentasten",
-        "Logo" => "Logo",
-        other => other,
-    }
 }

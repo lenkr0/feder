@@ -24,17 +24,44 @@ pub struct RazerReport {
     pub polling_hz: Option<u16>,
     pub idle_seconds: Option<u16>,
     pub low_battery_raw: Option<u8>,
+    /// Lighting zones from the device database.
+    pub leds: Vec<LedReport>,
     /// Commands the device does not support.
     pub unsupported: Vec<&'static str>,
     pub errors: Vec<String>,
 }
 
+/// What the probe found out about one LED.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LedReport {
+    pub id: u8,
+    pub name: &'static str,
+    /// Transaction ID the lighting commands answered to.
+    pub txid: Option<u8>,
+    pub brightness: Option<u8>,
+    /// Raw effect record (0F:82), or why it could not be read.
+    pub effect: Result<Vec<u8>, String>,
+}
+
+/// Transaction IDs tried for lighting: the device's own, then 0x3F.
+const LED_TXIDS: [u8; 2] = [0, 0x3F];
+
 /// Transaction IDs to try when the database has none or it does not answer.
 const FALLBACK_TXIDS: [u8; 3] = [0x1F, 0x3F, 0xFF];
 
-/// Runs the inspection. `delay` overrides the database's request delay
-/// (`Some(Duration::ZERO)` for replays).
+/// Runs the inspection, including the lighting zones. `delay` overrides the
+/// database's request delay (`Some(Duration::ZERO)` for replays).
 pub fn run<T: HidTransport>(transport: T, delay: Option<Duration>) -> (RazerReport, T) {
+    run_with(transport, delay, true)
+}
+
+/// Runs the inspection; `lighting` also reads the LEDs (captures from before
+/// 2026-11-27 do not contain these reads).
+pub fn run_with<T: HidTransport>(
+    transport: T,
+    delay: Option<Duration>,
+    lighting: bool,
+) -> (RazerReport, T) {
     let info = transport.info().clone();
     let def: Option<&'static DeviceDef> = db::find_usb(
         info.vid,
@@ -112,6 +139,36 @@ pub fn run<T: HidTransport>(transport: T, delay: Option<Duration>) -> (RazerRepo
         Ok(hz) => report.polling_hz = hz,
         Err(RazerError::Unsupported) => report.unsupported.push("polling rate"),
         Err(e) => report.errors.push(format!("polling rate: {e}")),
+    }
+    if lighting {
+        let own = session.txid();
+        for led in params.map_or(&[][..], |p| p.leds) {
+            let mut found = LedReport {
+                id: led.id,
+                name: led.name,
+                txid: None,
+                brightness: None,
+                effect: Err("not read".into()),
+            };
+            for txid in LED_TXIDS.map(|t| if t == 0 { own } else { t }) {
+                session.set_txid(txid);
+                match session.led_brightness(led.id) {
+                    Ok(level) => {
+                        found.txid = Some(txid);
+                        found.brightness = Some(level);
+                        found.effect = session.led_effect(led.id).map_err(|e| e.to_string());
+                        break;
+                    }
+                    Err(RazerError::Transport(e)) => {
+                        report.errors.push(format!("LED {:#04X}: {e}", led.id));
+                        break;
+                    }
+                    Err(_) => {}
+                }
+            }
+            session.set_txid(own);
+            report.leds.push(found);
+        }
     }
     (report, session.into_inner())
 }

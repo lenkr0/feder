@@ -318,7 +318,10 @@ fn replay(args: &[String]) -> Result<(), String> {
     let replay = Replay::new(&capture).map_err(|e| e.to_string())?;
     let info = replay.info().clone();
     if info.vid == 0x1532 {
-        let (result, replay) = feder_razer::probe::run(replay, Some(std::time::Duration::ZERO));
+        // Captures from before 2026-11-27 hold no lighting reads.
+        let lighting = capture.to_text().contains(" 0F 84 ");
+        let (result, replay) =
+            feder_razer::probe::run_with(replay, Some(std::time::Duration::ZERO), lighting);
         println!("{}", report::razer_summary(&info, &result));
         println!(
             "Replay finished, {} recorded events left unused.",

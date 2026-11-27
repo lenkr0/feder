@@ -326,6 +326,20 @@ fn razer_lines(r: &feder_razer::probe::RazerReport) -> Vec<String> {
         };
         lines.push(format!("Low-battery threshold: raw {raw}{meaning}"));
     }
+    for led in &r.leds {
+        let state = match (led.txid, led.brightness) {
+            (Some(t), Some(b)) => format!("brightness {b}/255 (txid 0x{t:02X})"),
+            _ => "no answer".to_owned(),
+        };
+        let effect = match &led.effect {
+            Ok(bytes) => feder_core::guard::hex(bytes),
+            Err(e) => e.clone(),
+        };
+        lines.push(format!(
+            "LED 0x{:02X} {}: {state}; effect: {effect}",
+            led.id, led.name
+        ));
+    }
     if !r.unsupported.is_empty() {
         lines.push(format!("Not supported: {}", r.unsupported.join(", ")));
     }

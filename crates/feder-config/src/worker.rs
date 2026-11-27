@@ -147,8 +147,13 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
         match command {
             Command::Load => {
                 pending = None;
+                log::info!("reading devices");
+                // Close the old handles first, then open the devices again.
+                devices.clear();
+                log::info!("old devices closed");
                 devices = feder_razer::config::find(&provider);
                 devices.extend(feder_hidpp::config::find(&provider));
+                log::info!("{} configurable devices", devices.len());
                 let views = devices
                     .iter_mut()
                     .map(|d| view_of(&dir, d.as_mut()))
@@ -164,7 +169,13 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                     Ok(plan) if plan.is_empty() => notify(Event::Planned(None)),
                     Ok(plan) => {
                         let title = format!("Änderungen auf „{}“ schreiben?", device.info().name);
-                        let text = view::plan_text(&plan, device.info(), &dir, title);
+                        let text = view::plan_text(
+                            &plan,
+                            device.info(),
+                            device.capabilities(),
+                            &dir,
+                            title,
+                        );
                         pending = Some((index, plan));
                         notify(Event::Planned(Some(text)));
                     }
@@ -191,7 +202,13 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                         } else {
                             format!("Letzte Änderung an „{name}“ rückgängig machen?")
                         };
-                        let text = view::plan_text(&plan, device.info(), &dir, title);
+                        let text = view::plan_text(
+                            &plan,
+                            device.info(),
+                            device.capabilities(),
+                            &dir,
+                            title,
+                        );
                         pending = Some((index, plan));
                         notify(Event::Planned(Some(text)));
                     }
@@ -201,7 +218,10 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 }
             }
             Command::Cancel => pending = None,
-            Command::Quit => break,
+            Command::Quit => {
+                log::info!("device thread ends");
+                break;
+            }
             Command::Confirm => {
                 let Some((index, plan)) = pending.take() else {
                     continue;
@@ -216,7 +236,8 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 match result {
                     Err(e) => notify(Event::Failed(format!("Nichts geschrieben: {e}"))),
                     Ok(applied) => {
-                        let (message, tone) = view::outcome_text(&applied, &plan);
+                        let (message, tone) =
+                            view::outcome_text(&applied, &plan, device.capabilities());
                         notify(Event::Written {
                             index,
                             view,

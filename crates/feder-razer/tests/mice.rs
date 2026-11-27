@@ -14,7 +14,8 @@ fn replay_fixture(path: &str) -> RazerReport {
     let text = std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"));
     let replay = Replay::new(&Capture::parse(&text).unwrap()).unwrap();
     let guarded = ReadOnly::new(replay, Box::new(RazerPolicy));
-    let (report, guarded) = probe::run(guarded, Some(Duration::ZERO));
+    // Recorded before the probe read the LEDs.
+    let (report, guarded) = probe::run_with(guarded, Some(Duration::ZERO), false);
     assert_eq!(
         guarded.into_inner().remaining(),
         0,

@@ -11,6 +11,17 @@ pub enum NoiseMode {
     WindReduction,
 }
 
+/// One lighting zone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LightZone {
+    /// Zone ID in the device's lighting commands.
+    pub id: u8,
+    /// English zone name ("Scroll wheel", "Logo", ...).
+    pub name: String,
+    /// `false` for single-colour LEDs.
+    pub rgb: bool,
+}
+
 /// Something a device can do. The config GUI is generated from this list:
 /// it shows exactly the controls for the capabilities a device reports.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +39,7 @@ pub enum Capability {
     /// Adjustable USB report rate.
     PollingRate { rates_hz: Vec<u16> },
     /// Controllable lighting zones.
-    Lighting { zones: Vec<String> },
+    Lighting { zones: Vec<LightZone> },
     /// Remappable buttons.
     ButtonRemap { buttons: u8, layers: u8 },
     /// Profiles stored in the device.

@@ -92,6 +92,17 @@ struct RawRazer {
     txid: u8,
     delay_ms: u8,
     max_dpi: u32,
+    #[serde(default)]
+    leds: Vec<RawLed>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLed {
+    id: u8,
+    name: String,
+    /// `false` for single-colour LEDs.
+    rgb: bool,
 }
 
 #[derive(Deserialize)]
@@ -217,9 +228,22 @@ fn generate(
         let razer = d.razer.as_ref().map_or_else(
             || "None".to_owned(),
             |r| {
+                let leds: Vec<String> = r
+                    .leds
+                    .iter()
+                    .map(|l| {
+                        format!(
+                            "Led {{ id: {:#04X}, name: {:?}, rgb: {} }}",
+                            l.id, l.name, l.rgb
+                        )
+                    })
+                    .collect();
                 format!(
-                    "Some(RazerParams {{ txid: {:#04X}, delay_ms: {}, max_dpi: {} }})",
-                    r.txid, r.delay_ms, r.max_dpi
+                    "Some(RazerParams {{ txid: {:#04X}, delay_ms: {}, max_dpi: {}, leds: &[{}] }})",
+                    r.txid,
+                    r.delay_ms,
+                    r.max_dpi,
+                    leds.join(", ")
                 )
             },
         );

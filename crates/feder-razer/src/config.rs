@@ -6,15 +6,16 @@
 
 use std::time::Duration;
 
-use feder_core::db::{self, DeviceDef};
+use feder_core::db::{self, DeviceDef, Led};
 use feder_core::guard::WriteGate;
 use feder_core::transport::{HidInfo, HidProvider, HidTransport, OpenMode};
 use feder_core::write::{
     Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
+    ZoneLight,
 };
 use feder_core::{
     Battery, Capability, CapabilityKind, ChargeState, Connection, DeviceId, DeviceInfo, Error,
-    Family, Result,
+    Family, LightZone, Result,
 };
 
 use crate::report::{self, BUFFER_LEN};
@@ -59,6 +60,42 @@ pub fn set_dpi_stages_request(txid: u8, dpi: &DpiConfig) -> [u8; BUFFER_LEN] {
         args.extend_from_slice(&[i as u8, hi, lo, hi, lo, 0, 0]);
     }
     report::request(txid, 0x04, 0x06, (7 * count + 3) as u8, &args)
+}
+
+/// Request: set the effect of one LED (0F:02): `[store, led, effect, flags,
+/// rate, colour count, r, g, b, ...]`, the layout 0F:82 reports.
+pub fn set_led_effect_request(txid: u8, light: &ZoneLight) -> [u8; BUFFER_LEN] {
+    let colors = &light.colors[..light.colors.len().min(2)];
+    let mut args = vec![
+        VARSTORE,
+        light.zone,
+        light.effect,
+        light.flags,
+        light.rate,
+        colors.len() as u8,
+    ];
+    args.extend(colors.iter().flatten());
+    report::request(txid, 0x0F, 0x02, args.len() as u8, &args)
+}
+
+/// Request: set the brightness of one LED (0F:04).
+pub fn set_led_brightness_request(txid: u8, zone: u8, level: u8) -> [u8; BUFFER_LEN] {
+    report::request(txid, 0x0F, 0x04, 0x03, &[VARSTORE, zone, level])
+}
+
+/// Decodes an effect record of 0F:82.
+fn parse_effect(zone: u8, brightness: u8, a: &[u8]) -> ZoneLight {
+    let count = usize::from(a[5]).min(2);
+    ZoneLight {
+        zone,
+        brightness,
+        effect: a[2],
+        flags: a[3],
+        rate: a[4],
+        colors: (0..count)
+            .map(|i| [a[6 + 3 * i], a[7 + 3 * i], a[8 + 3 * i]])
+            .collect(),
+    }
 }
 
 /// Request: set the polling rate.
@@ -110,12 +147,37 @@ pub struct RazerConfig {
     capabilities: Vec<Capability>,
     /// The mouse answers 04:86 (DPI stages).
     stages: Option<bool>,
+    leds: &'static [Led],
 }
 
 impl RazerConfig {
     pub fn new(id: DeviceId, def: &'static DeviceDef, transport: Box<dyn HidTransport>) -> Self {
         let params = def.razer.expect("Razer definitions carry Razer parameters");
         let has_battery = def.has(CapabilityKind::Battery);
+        let mut capabilities = vec![
+            Capability::Dpi {
+                min: MIN_DPI,
+                max: params.max_dpi,
+                step: DPI_STEP,
+                max_stages: MAX_STAGES,
+            },
+            Capability::PollingRate {
+                rates_hz: RATES_HZ.to_vec(),
+            },
+        ];
+        if !params.leds.is_empty() {
+            capabilities.push(Capability::Lighting {
+                zones: params
+                    .leds
+                    .iter()
+                    .map(|l| LightZone {
+                        id: l.id,
+                        name: l.name.to_owned(),
+                        rgb: l.rgb,
+                    })
+                    .collect(),
+            });
+        }
         RazerConfig {
             info: DeviceInfo {
                 id,
@@ -136,18 +198,9 @@ impl RazerConfig {
                 Duration::from_millis(u64::from(params.delay_ms)),
             ),
             has_battery,
-            capabilities: vec![
-                Capability::Dpi {
-                    min: MIN_DPI,
-                    max: params.max_dpi,
-                    step: DPI_STEP,
-                    max_stages: MAX_STAGES,
-                },
-                Capability::PollingRate {
-                    rates_hz: RATES_HZ.to_vec(),
-                },
-            ],
+            capabilities,
             stages: None,
+            leds: params.leds,
         }
     }
 
@@ -178,6 +231,17 @@ impl RazerConfig {
         })
     }
 
+    /// Brightness and effect of every LED.
+    fn read_lighting(&mut self) -> std::result::Result<Vec<ZoneLight>, RazerError> {
+        let mut lights = Vec::new();
+        for led in self.leds {
+            let brightness = self.session.led_brightness(led.id)?;
+            let record = self.session.led_effect(led.id)?;
+            lights.push(parse_effect(led.id, brightness, &record));
+        }
+        Ok(lights)
+    }
+
     fn steps(&self, before: &DeviceSettings, after: &DeviceSettings) -> Result<Vec<WriteStep>> {
         let txid = self.session.txid();
         let mut steps = Vec::new();
@@ -205,6 +269,33 @@ impl RazerConfig {
                 report: report.to_vec(),
             });
         }
+        for light in &after.lighting {
+            let old = before.lighting.iter().find(|l| l.zone == light.zone);
+            let name = self
+                .leds
+                .iter()
+                .find(|l| l.id == light.zone)
+                .map_or("LED", |l| l.name);
+            let effect_changed = old.is_none_or(|o| {
+                (o.effect, o.flags, o.rate, &o.colors)
+                    != (light.effect, light.flags, light.rate, &light.colors)
+            });
+            if effect_changed {
+                steps.push(WriteStep {
+                    label: format!("set effect of {name} (Razer 0F:02, VARSTORE)"),
+                    report: set_led_effect_request(txid, light).to_vec(),
+                });
+            }
+            if old.is_none_or(|o| o.brightness != light.brightness) {
+                steps.push(WriteStep {
+                    label: format!(
+                        "set brightness of {name} to {} (Razer 0F:04, VARSTORE)",
+                        light.brightness
+                    ),
+                    report: set_led_brightness_request(txid, light.zone, light.brightness).to_vec(),
+                });
+            }
+        }
         Ok(steps)
     }
 
@@ -216,9 +307,25 @@ impl RazerConfig {
                 "this mouse does not store DPI stages".into(),
             ));
         }
+        if !wanted.lighting.is_empty()
+            && wanted
+                .lighting
+                .iter()
+                .map(|l| l.zone)
+                .ne(before.lighting.iter().map(|l| l.zone))
+        {
+            return Err(Error::InvalidData(
+                "lighting zones do not match the device".into(),
+            ));
+        }
         let after = DeviceSettings {
             dpi: wanted.dpi.clone().or_else(|| before.dpi.clone()),
             polling_hz: wanted.polling_hz.or(before.polling_hz),
+            lighting: if wanted.lighting.is_empty() {
+                before.lighting.clone()
+            } else {
+                wanted.lighting.clone()
+            },
         };
         let steps = self.steps(&before, &after)?;
         Ok(WritePlan::new(before, after, steps, Storage::Persistent))
@@ -247,9 +354,11 @@ impl ConfigDevice for RazerConfig {
     fn read_settings(&mut self) -> Result<DeviceSettings> {
         let dpi = self.read_dpi()?;
         let polling_hz = self.session.polling_hz()?;
+        let lighting = self.read_lighting()?;
         Ok(DeviceSettings {
             dpi: Some(dpi),
             polling_hz,
+            lighting,
         })
     }
 

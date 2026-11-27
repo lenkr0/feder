@@ -157,6 +157,7 @@ impl RazerDevice {
             txid: 0x1F,
             delay_ms: 35,
             max_dpi: 0,
+            leds: &[],
         });
         let has_battery = def.has(CapabilityKind::Battery);
         RazerDevice {

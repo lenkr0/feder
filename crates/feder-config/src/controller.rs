@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use feder_core::{Capability, Connection, DeviceKind as CoreKind};
 use feder_win::watch::HidWatcher;
-use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
+use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode};
 
 use crate::ui::{AppWindow, Card, CardKind, DeviceItem, DeviceKind, PlanView, StepView};
 use crate::view;
@@ -244,10 +244,14 @@ fn show_device(app: &AppWindow, index: usize) {
         };
         match &device.settings {
             Ok(settings) => {
-                let (stages, active, polling) = view::edit_state(settings, &device.capabilities);
+                let (stages, active, polling, lights) =
+                    view::edit_state(settings, &device.capabilities);
                 app.set_edit_stages(model(stages));
                 app.set_edit_active(active);
                 app.set_edit_polling(polling);
+                app.set_edit_light_effect(model(lights.iter().map(|l| l.0).collect()));
+                app.set_edit_light_color(model(lights.iter().map(|l| color(l.1)).collect()));
+                app.set_edit_light_level(model(lights.iter().map(|l| l.2).collect()));
                 app.set_cards(model(cards(device)));
             }
             Err(e) => {
@@ -281,10 +285,18 @@ fn wanted(app: &AppWindow) -> Option<feder_core::DeviceSettings> {
         let device = state.devices.get(state.selected)?;
         let current = device.settings.as_ref().ok()?;
         let stages: Vec<f32> = app.get_edit_stages().iter().collect();
+        let lights: Vec<view::LightEdit> = app
+            .get_edit_light_effect()
+            .iter()
+            .zip(app.get_edit_light_color().iter())
+            .zip(app.get_edit_light_level().iter())
+            .map(|((effect, c), level)| (effect, [c.red(), c.green(), c.blue()], level))
+            .collect();
         Some(view::wanted(
             &stages,
             app.get_edit_active(),
             app.get_edit_polling(),
+            &lights,
             current,
             &device.capabilities,
         ))
@@ -380,6 +392,30 @@ fn device_item(d: &DeviceView) -> DeviceItem {
     }
 }
 
+fn color([r, g, b]: [u8; 3]) -> Color {
+    Color::from_rgb_u8(r, g, b)
+}
+
+/// The palette plus the colours the zones have now.
+fn palette(d: &DeviceView) -> Vec<Color> {
+    let mut colors: Vec<[u8; 3]> = d
+        .settings
+        .as_ref()
+        .map(|s| {
+            s.lighting
+                .iter()
+                .filter_map(|l| l.colors.first().map(|&c| view::to_screen(c)))
+                .collect()
+        })
+        .unwrap_or_default();
+    for c in view::PALETTE {
+        if !colors.contains(&c) {
+            colors.push(c);
+        }
+    }
+    colors.into_iter().map(color).collect()
+}
+
 fn cards(d: &DeviceView) -> Vec<Card> {
     d.capabilities
         .iter()
@@ -416,6 +452,19 @@ fn cards(d: &DeviceView) -> Vec<Card> {
                     title: "Abfragerate".into(),
                     subtitle: "Wie oft die Maus ihre Position meldet".into(),
                     options: texts(&refs),
+                    ..Default::default()
+                })
+            }
+            Capability::Lighting { zones } => {
+                let names: Vec<&str> = zones.iter().map(|z| view::zone_label(&z.name)).collect();
+                Some(Card {
+                    kind: CardKind::Lighting,
+                    title: "Beleuchtung".into(),
+                    subtitle: "Effekt, Farbe und Helligkeit je Zone; die Maus speichert sie selbst".into(),
+                    labels: texts(&names),
+                    values: model(zones.iter().map(|z| if z.rgb { 1.0 } else { 0.0 }).collect()),
+                    options: texts(&view::EFFECTS),
+                    colors: model(palette(d)),
                     ..Default::default()
                 })
             }
