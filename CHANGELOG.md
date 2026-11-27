@@ -19,6 +19,11 @@ All notable changes to Feder are documented here. The format follows
   is sent before the user clicks "Schreiben". Feder backs up the current
   state, writes, reads back and reports whether the device holds the new
   values.
+- Lighting of the Razer Naga X (scroll wheel, side buttons) and DeathAdder
+  Essential (logo): effect (off, static, breathing, spectrum), colour from a
+  palette or a colour wheel, and brightness per zone. Colours are
+  gamma-corrected for the LEDs; effect and colours are read back, so
+  backups restore them exactly.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
   or the oldest backup (`%APPDATA%\Feder\backups`).
 - The window follows plugging and unplugging, cannot close during a write

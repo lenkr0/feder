@@ -84,6 +84,24 @@ from the original 006E.
 - The device mode is never written; the policy forbids 00:04 and every command Feder does not know.
 - Command layouts cross-checked with OpenNaga (MIT) and secbird (MIT/Apache-2.0); no code taken over.
 
+## Lighting (2026-11-27)
+
+| Command | Arguments | Observed |
+|---|---|---|
+| 0F:84 get brightness | `01 led 00` → arg 2 = level 0-255 | Naga X 0x01 and 0x11: 168; DeathAdder Essential (2021) 0x04: 168 |
+| 0F:82 get effect | `01 led`, size 0x0C → `store led effect flags rate count r g b r g b` | Naga X: `00 01 03 01 28 00 …` (spectrum, flags 1, rate 0x28) on both zones; DeathAdder: `00 04 01 00 28 01 00 FF 00` (static green) |
+| 0F:02 set effect | `01 led effect flags rate count colours…`, size 6 + 3 × count | Naga X: static `01 01 01 00 28 01 FF 00 00` and spectrum `01 01 03 01 28 00` written and read back unchanged |
+| 0F:04 set brightness | `01 led level` | Naga X: 255 and 168 written and read back |
+
+- Both mice answer the lighting commands with their usual transaction ID (0x1F, 0xFF);
+  the 0x3F that research suggested for the DeathAdder is not needed for reads.
+- The effect read (0F:82) uses the same layout as the write, so a backup restores effect,
+  flags, rate and colours exactly.
+- After unplugging and replugging the Naga X the written lighting was still set (VARSTORE).
+- LEDs shine linearly: a pastel screen colour such as `FF 4D 4F` looks light pink. Feder
+  gamma-corrects screen colours (exponent 2.2) before writing them.
+- Not written yet: the DeathAdder Essential's single-colour logo.
+
 ## Still open
 
 - Whether a battery query wakes a sleeping Naga V2 HyperSpeed (needs a test
