@@ -20,6 +20,7 @@ mod window;
 
 use std::time::Instant;
 
+use feder_bt::BtBackend;
 use feder_core::logging::FileLogger;
 use feder_core::mock::MockBackend;
 use feder_core::{Registry, Settings};
@@ -45,8 +46,11 @@ fn main() {
         .unwrap_or_default();
 
     let mut registry = Registry::new();
+    let now = Instant::now();
     if demo {
-        registry.add_backend(Box::new(MockBackend::demo()), Instant::now());
+        registry.add_backend(Box::new(MockBackend::demo()), now);
+    } else {
+        registry.add_backend(Box::new(BtBackend::windows()), now);
     }
 
     log::info!(

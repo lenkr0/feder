@@ -10,13 +10,15 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use feder_core::{Battery, DeviceId, Registry, RegistryEvent, Settings};
+use feder_core::{Battery, DeviceId, Family, Registry, RegistryEvent, Settings};
 use feder_win::autostart;
+use feder_win::bt::BtWatcher;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Shell::NIN_SELECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, PostQuitMessage, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE,
-    WM_DPICHANGED, WM_SETTINGCHANGE, WM_TIMER,
+    DefWindowProcW, DestroyWindow, PBT_APMRESUMEAUTOMATIC, PostMessageW, PostQuitMessage, WM_APP,
+    WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_POWERBROADCAST,
+    WM_SETTINGCHANGE, WM_TIMER,
 };
 
 use crate::icon::{self, BatteryIcon, OwnedIcon};
@@ -28,6 +30,12 @@ use crate::tray::{self, WM_TRAY};
 use crate::window;
 
 const TIMER_ID: usize = 1;
+/// Short delay before rescanning, so a burst of device notifications causes one scan.
+const TIMER_RESCAN: usize = 2;
+const RESCAN_DELAY_MS: u32 = 400;
+const RESUME_DELAY_MS: u32 = 3000;
+/// Posted by device watchers (from a Windows thread-pool thread).
+const WM_DEVICES_CHANGED: u32 = WM_APP + 2;
 const LOGO_UID: u32 = 1;
 const FIRST_DEVICE_UID: u32 = 100;
 const CMD_OPEN_CONFIG: u32 = 1;
@@ -124,6 +132,7 @@ struct App {
     warned: HashSet<DeviceId>,
     taskbar_created: u32,
     exe: Option<PathBuf>,
+    _bt_watcher: Option<BtWatcher>,
 }
 
 impl App {
@@ -142,6 +151,7 @@ impl App {
             warned: HashSet::new(),
             taskbar_created: window::register_message("TaskbarCreated"),
             exe: std::env::current_exe().ok(),
+            _bt_watcher: (!demo).then(|| watch_bluetooth(hwnd)).flatten(),
         }
     }
 
@@ -167,6 +177,19 @@ impl App {
             WM_TIMER if wparam == TIMER_ID => {
                 self.on_timer();
                 Outcome::Handled(0)
+            }
+            WM_TIMER if wparam == TIMER_RESCAN => {
+                self.on_rescan();
+                Outcome::Handled(0)
+            }
+            WM_DEVICES_CHANGED => {
+                window::set_timer(self.hwnd, TIMER_RESCAN, RESCAN_DELAY_MS);
+                Outcome::Handled(0)
+            }
+            WM_POWERBROADCAST if wparam == PBT_APMRESUMEAUTOMATIC as usize => {
+                // Handles opened before sleeping may be stale; look again.
+                window::set_timer(self.hwnd, TIMER_RESCAN, RESUME_DELAY_MS);
+                Outcome::Handled(1)
             }
             WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 self.refresh_appearance();
@@ -204,6 +227,16 @@ impl App {
             }
             _ => Outcome::Handled(0),
         }
+    }
+
+    /// Devices changed: rescan and re-read Bluetooth batteries.
+    fn on_rescan(&mut self) {
+        window::kill_timer(self.hwnd, TIMER_RESCAN);
+        let now = Instant::now();
+        let mut events = self.registry.rescan(now);
+        events.extend(self.registry.refresh(Family::Bluetooth, now));
+        log::info!("device notification: {} changes", events.len());
+        self.process(&events);
     }
 
     fn on_timer(&mut self) {
@@ -522,5 +555,22 @@ fn image_of(battery: Battery, threshold: u8) -> BatteryIcon {
         on_power: battery.is_on_power(),
         low: battery.is_low(threshold),
         stale: battery.stale,
+    }
+}
+
+/// Wakes the tray window whenever a Bluetooth device connects, disconnects
+/// or reports a new battery level.
+fn watch_bluetooth(hwnd: HWND) -> Option<BtWatcher> {
+    let target = hwnd as usize;
+    match BtWatcher::new(move || {
+        // SAFETY: posting to our own window; the watcher is dropped before
+        // the window is destroyed.
+        unsafe { PostMessageW(target as HWND, WM_DEVICES_CHANGED, 0, 0) };
+    }) {
+        Ok(watcher) => Some(watcher),
+        Err(e) => {
+            log::warn!("Bluetooth change notifications unavailable: {e}");
+            None
+        }
     }
 }
