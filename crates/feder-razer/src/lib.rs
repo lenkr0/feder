@@ -9,6 +9,7 @@
 //! reply is read back with a feature-report read.
 
 pub mod backend;
+pub mod config;
 pub mod policy;
 pub mod probe;
 pub mod report;

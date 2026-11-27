@@ -15,9 +15,10 @@ use feder_bt::BtBackend;
 use feder_core::mock::MockBackend;
 use feder_core::{Battery, DeviceId, Family, Registry, RegistryEvent, Settings};
 use feder_hidpp::backend::HidppBackend;
-use feder_razer::backend::RazerBackend;
+use feder_razer::backend::{Pause, RazerBackend};
 use feder_win::autostart;
 use feder_win::bt::BtWatcher;
+use feder_win::coordination;
 use feder_win::hid::WinHidProvider;
 use feder_win::watch::HidWatcher;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -60,7 +61,7 @@ thread_local! {
 
 /// Creates the window, runs the message loop and cleans up. Returns the exit code.
 pub fn run(settings: Settings, demo: bool) -> i32 {
-    let Some(hwnd) = window::create_hidden("FederTrayWindow", Some(wndproc)) else {
+    let Some(hwnd) = window::create_hidden(coordination::TRAY_WINDOW_CLASS, Some(wndproc)) else {
         log::error!("cannot create the hidden window");
         return 1;
     };
@@ -140,6 +141,8 @@ struct App {
     conflicts: Vec<&'static str>,
     conflicts_reported: HashSet<&'static str>,
     taskbar_created: u32,
+    /// Sent by the configuration window after writing and when it closes.
+    refresh_requested: u32,
     exe: Option<PathBuf>,
     _bt_watcher: Option<BtWatcher>,
     _hid_watcher: Option<HidWatcher>,
@@ -161,6 +164,7 @@ impl App {
             conflicts: Vec::new(),
             conflicts_reported: HashSet::new(),
             taskbar_created: window::register_message("TaskbarCreated"),
+            refresh_requested: coordination::refresh_message(),
             exe: std::env::current_exe().ok(),
             _bt_watcher: (!demo).then(|| watch_bluetooth(hwnd)).flatten(),
             _hid_watcher: (!demo).then(|| watch_hid(hwnd)).flatten(),
@@ -233,6 +237,11 @@ impl App {
             }
             m if m != 0 && m == self.taskbar_created => {
                 self.readd_icons();
+                Outcome::Handled(0)
+            }
+            m if m != 0 && m == self.refresh_requested => {
+                log::info!("refresh requested by the configuration window");
+                self.on_rescan();
                 Outcome::Handled(0)
             }
             _ => Outcome::Default,
@@ -632,7 +641,15 @@ fn build_registry(hwnd: HWND, demo: bool) -> Registry {
             Box::new(HidppBackend::new(provider.clone(), notifier(hwnd))),
             now,
         );
-        registry.add_backend(Box::new(RazerBackend::new(provider)), now);
+        // The configuration window talks to Razer mice itself; meanwhile the
+        // tray keeps the last battery level instead of polling.
+        registry.add_backend(
+            Box::new(
+                RazerBackend::new(provider)
+                    .with_pause(Pause::new(coordination::config_window_open)),
+            ),
+            now,
+        );
     }
     registry
 }

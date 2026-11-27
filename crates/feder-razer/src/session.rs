@@ -88,6 +88,10 @@ impl<T: HidTransport> Razer<T> {
         self.txid = txid;
     }
 
+    pub fn set_delay(&mut self, delay: Duration) {
+        self.delay = delay;
+    }
+
     pub fn transport(&mut self) -> &mut T {
         &mut self.transport
     }
@@ -100,8 +104,20 @@ impl<T: HidTransport> Razer<T> {
     /// Replies to other commands (stale or from another application) and
     /// "busy" replies are read again.
     pub fn get(&mut self, class: u8, id: u8, size: u8, args: &[u8]) -> Result<Vec<u8>, RazerError> {
-        let request = report::request(self.txid, class, id, size, args);
-        self.transport.set_feature(&request)?;
+        self.send(&report::request(self.txid, class, id, size, args))
+    }
+
+    /// Sends a complete request report (as built by [`report::request`]) and
+    /// returns the argument bytes of the reply.
+    pub fn send(&mut self, request: &[u8]) -> Result<Vec<u8>, RazerError> {
+        if request.len() != BUFFER_LEN {
+            return Err(RazerError::Protocol(format!(
+                "request has {} bytes instead of {BUFFER_LEN}",
+                request.len()
+            )));
+        }
+        let (class, id) = (request[7], request[8]);
+        self.transport.set_feature(request)?;
         let pause = |d: Duration| {
             if !d.is_zero() {
                 thread::sleep(d);

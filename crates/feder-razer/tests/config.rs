@@ -1,0 +1,186 @@
+//! The write path of a Razer mouse, against a scripted device: plan,
+//! consent, backup, write, read back.
+
+use std::time::Duration;
+
+use feder_core::capture::{Capture, Replay};
+use feder_core::db;
+use feder_core::guard::hex;
+use feder_core::write::{
+    self, Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent,
+};
+use feder_core::{DeviceId, Error};
+use feder_razer::config::{
+    RazerConfig, set_dpi_request, set_dpi_stages_request, set_polling_request,
+};
+use feder_razer::report::request;
+
+const TXID: u8 = 0x1F;
+
+/// Script of requests and replies, in capture text.
+struct Script(String);
+
+impl Script {
+    fn new() -> Self {
+        Script(
+            "feder-capture 1\nvid = \"1532\"\npid = \"0096\"\ninterface = \"3\"\n\
+             product = \"Razer Naga X\"\ncollections = \"000C:0001/0/0/91\"\n---\n"
+                .into(),
+        )
+    }
+
+    /// The device answers `req` with status 2 (success) and `args`.
+    fn ok(&mut self, req: &[u8], args: &[u8]) -> &mut Self {
+        let mut reply = request(req[2], req[7], req[8], req[6], args);
+        reply[1] = 0x02;
+        self.0
+            .push_str(&format!("fs {}\nfg {}\n", hex(req), hex(&reply)));
+        self
+    }
+
+    /// The device echoes a setting request.
+    fn echo(&mut self, req: &[u8]) -> &mut Self {
+        let args = req[9..89].to_vec();
+        self.ok(req, &args)
+    }
+
+    fn read_settings(&mut self, stages: &[u16], active: u8, polling_code: u8) -> &mut Self {
+        let mut args = vec![0x01, active, stages.len() as u8];
+        for (i, &v) in stages.iter().enumerate() {
+            let [hi, lo] = v.to_be_bytes();
+            args.extend_from_slice(&[i as u8 + 1, hi, lo, hi, lo, 0, 0]);
+        }
+        self.ok(&request(TXID, 0x04, 0x86, 0x26, &[0x01]), &args);
+        self.ok(&request(TXID, 0x00, 0x85, 0x01, &[]), &[polling_code])
+    }
+
+    fn device(&self) -> RazerConfig {
+        let replay = Replay::new(&Capture::parse(&self.0).unwrap()).unwrap();
+        let def = db::by_id("razer-naga-x").unwrap();
+        RazerConfig::new(DeviceId::new("razer:test"), def, Box::new(replay))
+            .with_delay(Duration::ZERO)
+    }
+}
+
+const STAGES: [u16; 5] = [400, 800, 1600, 3200, 6400];
+
+fn wanted() -> DeviceSettings {
+    DeviceSettings {
+        dpi: Some(DpiConfig {
+            stages: vec![400, 1200, 2400],
+            active: 1,
+        }),
+        polling_hz: Some(500),
+    }
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("feder-{name}-{}", std::process::id()))
+}
+
+#[test]
+fn plan_backup_write_and_read_back() {
+    let after = wanted();
+    let mut script = Script::new();
+    script
+        .read_settings(&STAGES, 2, 0x01) // plan
+        .read_settings(&STAGES, 2, 0x01) // backup in apply()
+        .echo(&set_dpi_stages_request(TXID, after.dpi.as_ref().unwrap()))
+        .echo(&set_dpi_request(TXID, 1200))
+        .echo(&set_polling_request(TXID, 500).unwrap())
+        .read_settings(&[400, 1200, 2400], 2, 0x02); // read back
+    let mut device = script.device();
+
+    let plan = device.plan(&after).unwrap();
+    assert_eq!(plan.storage, Storage::Persistent);
+    assert_eq!(
+        plan.before.dpi,
+        Some(DpiConfig {
+            stages: STAGES.iter().map(|&v| u32::from(v)).collect(),
+            active: 1
+        })
+    );
+    assert_eq!(plan.after, after);
+    assert_eq!(plan.steps.len(), 3);
+    assert!(
+        plan.steps[0]
+            .short_hex()
+            .starts_with("00 00 1F 00 00 00 18 04 06 01 02 03 00 01 90")
+    );
+
+    let dir = temp_dir("razer-apply");
+    let applied = write::apply(
+        &mut device,
+        &plan,
+        WriteConsent::confirmed_by_user(&plan),
+        &dir,
+    )
+    .unwrap();
+    assert!(applied.verified(&plan), "{:?}", applied.outcome);
+    let backup = Backup::load(&applied.backup).unwrap();
+    assert_eq!(backup.device, "razer-naga-x");
+    assert_eq!(backup.settings, plan.before);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn nothing_is_sent_without_matching_consent_or_after_a_change() {
+    let mut script = Script::new();
+    script
+        .read_settings(&STAGES, 2, 0x01) // plan
+        .read_settings(&STAGES, 3, 0x01); // apply(): the user pressed the DPI button
+    let mut device = script.device();
+    let plan = device.plan(&wanted()).unwrap();
+
+    let dir = temp_dir("razer-refuse");
+    // Consent for a different plan: refused before anything is read.
+    let stranger = feder_core::write::WritePlan::new(
+        Default::default(),
+        Default::default(),
+        vec![],
+        Storage::Volatile,
+    );
+    let err = write::apply(
+        &mut device,
+        &plan,
+        WriteConsent::confirmed_by_user(&stranger),
+        &dir,
+    )
+    .unwrap_err();
+    assert!(matches!(err, Error::Refused(_)), "{err}");
+
+    // The device changed since planning: refused, nothing written, no backup.
+    let err = write::apply(
+        &mut device,
+        &plan,
+        WriteConsent::confirmed_by_user(&plan),
+        &dir,
+    )
+    .unwrap_err();
+    assert!(matches!(err, Error::Refused(_)), "{err}");
+    assert!(!dir.exists());
+}
+
+#[test]
+fn restoring_a_backup_plans_the_old_values() {
+    let mut script = Script::new();
+    script.read_settings(&[400, 1200, 2400], 2, 0x02);
+    let mut device = script.device();
+    let info = device.info().clone();
+    let old = DeviceSettings {
+        dpi: Some(DpiConfig {
+            stages: STAGES.iter().map(|&v| u32::from(v)).collect(),
+            active: 2,
+        }),
+        polling_hz: Some(1000),
+    };
+    let backup = Backup::new(&info, old.clone());
+    let plan = device.plan_restore(&backup).unwrap();
+    assert_eq!(plan.after, old);
+    assert_eq!(plan.steps.len(), 3);
+    assert!(plan.notes[0].contains("Restores the backup"));
+
+    let mut foreign = backup.clone();
+    foreign.device = "razer-deathadder-essential".into();
+    assert!(device.plan_restore(&foreign).is_err());
+}

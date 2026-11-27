@@ -91,6 +91,7 @@ struct RawDevice {
 struct RawRazer {
     txid: u8,
     delay_ms: u8,
+    max_dpi: u32,
 }
 
 #[derive(Deserialize)]
@@ -217,8 +218,8 @@ fn generate(
             || "None".to_owned(),
             |r| {
                 format!(
-                    "Some(RazerParams {{ txid: {:#04X}, delay_ms: {} }})",
-                    r.txid, r.delay_ms
+                    "Some(RazerParams {{ txid: {:#04X}, delay_ms: {}, max_dpi: {} }})",
+                    r.txid, r.delay_ms, r.max_dpi
                 )
             },
         );

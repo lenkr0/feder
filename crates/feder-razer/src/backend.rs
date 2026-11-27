@@ -24,10 +24,32 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(300);
 /// Poll interval while the level is still unknown (mouse asleep at start).
 pub const UNKNOWN_POLL_INTERVAL: Duration = Duration::from_secs(120);
 
+/// Tells battery polls to leave the device alone (e.g. while the
+/// configuration window talks to it).
+#[derive(Clone)]
+pub struct Pause(Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl Pause {
+    pub fn new(check: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Pause(Arc::new(check))
+    }
+
+    fn active(&self) -> bool {
+        (self.0)()
+    }
+}
+
+impl std::fmt::Debug for Pause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Pause(..)")
+    }
+}
+
 /// Finds Razer mice from the device database.
 pub struct RazerBackend {
     provider: Arc<dyn HidProvider>,
     shown: BTreeMap<String, DeviceId>,
+    pause: Option<Pause>,
 }
 
 impl std::fmt::Debug for RazerBackend {
@@ -43,7 +65,14 @@ impl RazerBackend {
         RazerBackend {
             provider,
             shown: BTreeMap::new(),
+            pause: None,
         }
+    }
+
+    /// Skips battery polls (keeping the last level) while `pause` is active.
+    pub fn with_pause(mut self, pause: Pause) -> Self {
+        self.pause = Some(pause);
+        self
     }
 }
 
@@ -102,9 +131,9 @@ impl DeviceBackend for RazerBackend {
             };
             let id = DeviceId::new(format!("razer:{}", candidate.key));
             self.shown.insert(candidate.key.clone(), id.clone());
-            events.push(BackendEvent::Added(Box::new(RazerDevice::new(
-                id, def, transport,
-            ))));
+            let mut device = RazerDevice::new(id, def, transport);
+            device.pause = self.pause.clone();
+            events.push(BackendEvent::Added(Box::new(device)));
         }
         Ok(events)
     }
@@ -119,6 +148,7 @@ struct RazerDevice {
     has_battery: bool,
     last: Option<Battery>,
     capabilities: Vec<Capability>,
+    pause: Option<Pause>,
 }
 
 impl RazerDevice {
@@ -126,6 +156,7 @@ impl RazerDevice {
         let params = def.razer.unwrap_or(db::RazerParams {
             txid: 0x1F,
             delay_ms: 35,
+            max_dpi: 0,
         });
         let has_battery = def.has(CapabilityKind::Battery);
         RazerDevice {
@@ -149,6 +180,7 @@ impl RazerDevice {
             ),
             has_battery,
             last: None,
+            pause: None,
             capabilities: if has_battery {
                 vec![Capability::Battery]
             } else {
@@ -170,6 +202,13 @@ impl Device for RazerDevice {
     fn read_battery(&mut self) -> Result<Option<Battery>> {
         if !self.has_battery {
             return Ok(None);
+        }
+        if self.pause.as_ref().is_some_and(Pause::active) {
+            log::debug!(
+                "{}: poll skipped, configuration window open",
+                self.info.name
+            );
+            return Ok(self.last);
         }
         match self.session.battery_raw() {
             Ok(raw) => {

@@ -63,6 +63,8 @@ pub struct RazerParams {
     pub txid: u8,
     /// Wait between sending a request and reading the reply (receivers need longer).
     pub delay_ms: u8,
+    /// Highest DPI of the sensor.
+    pub max_dpi: u32,
 }
 
 impl DeviceDef {
