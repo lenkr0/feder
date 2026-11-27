@@ -34,6 +34,23 @@ export struct Card {
     colors: [color],
 }
 
+// One report of a write plan, shown in the confirmation dialog.
+export struct StepView {
+    label: string,
+    bytes: string,
+}
+
+// A write plan as the confirmation dialog shows it.
+export struct PlanView {
+    title: string,
+    changes: [string],
+    storage: string,
+    flash: bool,
+    backup: string,
+    notes: [string],
+    steps: [StepView],
+}
+
 // ── Design tokens ────────────────────────────────────────────────────────────
 
 export global Theme {
@@ -240,6 +257,7 @@ component Toggle inherits Rectangle {
 component Segmented inherits HorizontalLayout {
     in property <[string]> options;
     in-out property <int> selected;
+    callback activated(int);
     spacing: 4px;
     for option[i] in root.options: Rectangle {
         min-width: max(56px, label.preferred-width + 24px);
@@ -261,6 +279,7 @@ component Segmented inherits HorizontalLayout {
         touch := TouchArea {
             clicked => {
                 root.selected = i;
+                root.activated(i);
             }
         }
     }
@@ -408,40 +427,102 @@ component BatteryHero inherits CardFrame {
     }
 }
 
+// Small round icon button (used for fine DPI steps).
+component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: touch.has-hover && root.enabled ? Theme.faint-strong : Theme.faint;
+    opacity: root.enabled ? 1 : 0.4;
+    animate background { duration: 120ms; }
+    Glyph { text: root.glyph; font-size: 11px; }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// DPI stages: the chips are the stages, the highlighted one is the active
+// stage; the slider and the step buttons change its value. `card.value`
+// holds the most stages the device stores.
 component DpiContent inherits VerticalLayout {
     in property <Card> card;
-    in-out property <int> stage: root.card.selected;
-    in-out property <float> current: root.card.values[root.card.selected];
+    in-out property <[float]> stages;
+    in-out property <int> active;
+    callback edited();
+    callback add-stage();
+    callback remove-stage();
+    property <float> slider-value: root.stages[root.active];
+    changed slider-value => {
+        if (root.stages[root.active] != root.slider-value) {
+            root.stages[root.active] = root.slider-value;
+            root.edited();
+        }
+    }
     spacing: 16px;
     HorizontalLayout {
         alignment: start;
         spacing: 8px;
-        for value[i] in root.card.values: Chip {
-            text: round(i == root.stage ? root.current : value);
-            selected: i == root.stage;
+        for value[i] in root.stages: Chip {
+            text: round(value);
+            selected: i == root.active;
             clicked => {
-                root.stage = i;
-                root.current = value;
+                if (root.active != i) {
+                    root.active = i;
+                    root.slider-value = value;
+                    root.edited();
+                }
+            }
+        }
+        if root.stages.length < root.card.value: Chip {
+            text: "+ Stufe";
+            clicked => {
+                root.add-stage();
+            }
+        }
+        if root.stages.length > 1: Chip {
+            text: "− Stufe";
+            clicked => {
+                root.remove-stage();
             }
         }
     }
     HorizontalLayout {
-        spacing: 16px;
+        spacing: 12px;
         FSlider {
             horizontal-stretch: 1;
             minimum: root.card.minimum;
             maximum: root.card.maximum;
             step: root.card.step;
-            value <=> root.current;
+            value <=> root.slider-value;
+        }
+        IconButton {
+            glyph: "\u{E738}";
+            enabled: root.slider-value - root.card.step >= root.card.minimum;
+            clicked => {
+                root.slider-value = root.slider-value - root.card.step;
+            }
         }
         Text {
-            text: round(root.current) + " DPI";
-            min-width: 90px;
+            text: round(root.slider-value) + " DPI";
+            min-width: 84px;
             font-size: 13px;
             font-weight: 600;
             color: Theme.text;
-            horizontal-alignment: right;
+            horizontal-alignment: center;
             vertical-alignment: center;
+        }
+        IconButton {
+            glyph: "\u{E710}";
+            enabled: root.slider-value + root.card.step <= root.card.maximum;
+            clicked => {
+                root.slider-value = root.slider-value + root.card.step;
+            }
         }
     }
 }
@@ -645,15 +726,17 @@ component BacklightContent inherits HorizontalLayout {
 
 component InfoBar inherits Rectangle {
     in property <string> text;
-    background: Theme.accent.transparentize(0.86);
+    in property <color> tint: Theme.accent;
+    in property <string> glyph: "\u{E946}";
+    background: root.tint.transparentize(0.86);
     border-radius: 8px;
     border-width: 1px;
-    border-color: Theme.accent.transparentize(0.6);
+    border-color: root.tint.transparentize(0.6);
     HorizontalLayout {
         padding: 12px;
         padding-left: 16px;
         spacing: 12px;
-        Glyph { text: "\u{E946}"; font-size: 16px; color: Theme.accent; }
+        Glyph { text: root.glyph; font-size: 16px; color: root.tint; }
         Text {
             text: root.text;
             font-size: 13px;
@@ -661,6 +744,168 @@ component InfoBar inherits Rectangle {
             vertical-alignment: center;
             wrap: word-wrap;
             horizontal-stretch: 1;
+        }
+    }
+}
+
+component FButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 32px;
+    min-width: max(96px, label.preferred-width + 32px);
+    border-radius: 4px;
+    border-width: root.primary ? 0 : 1px;
+    border-color: Theme.stroke;
+    background: root.primary
+        ? (touch.has-hover && root.enabled ? Theme.accent.mix(Theme.card, 0.88) : Theme.accent)
+        : (touch.has-hover && root.enabled ? Theme.card-hover : Theme.card);
+    opacity: root.enabled ? 1 : 0.5;
+    animate background { duration: 120ms; }
+    label := Text {
+        text: root.text;
+        font-size: 13px;
+        font-weight: root.primary ? 600 : 400;
+        color: root.primary ? Theme.on-accent : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Shows a write plan and asks before anything is written.
+component ConfirmDialog inherits Rectangle {
+    in property <PlanView> plan;
+    in property <bool> busy;
+    callback confirm();
+    callback cancel();
+    property <bool> show-bytes;
+    background: #00000080;
+    // Swallows clicks on the dimmed background.
+    TouchArea { }
+    panel := Rectangle {
+        width: min(580px, root.width - 64px);
+        height: min(body.preferred-height, root.height - 64px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.card;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.stroke;
+        drop-shadow-blur: 32px;
+        drop-shadow-color: #00000066;
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text {
+                text: root.plan.title;
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                spacing: 6px;
+                for change in root.plan.changes: HorizontalLayout {
+                    spacing: 10px;
+                    Glyph { text: "\u{E76C}"; font-size: 11px; color: Theme.accent; width: 12px; }
+                    Text {
+                        text: change;
+                        font-size: 13px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+            InfoBar {
+                text: root.plan.storage;
+                tint: root.plan.flash ? Theme.caution : Theme.accent;
+                glyph: root.plan.flash ? "\u{E7BA}" : "\u{E946}";
+            }
+            Text {
+                text: root.plan.backup;
+                font-size: 12px;
+                color: Theme.subtle;
+                wrap: word-wrap;
+            }
+            for note in root.plan.notes: Text {
+                text: note;
+                font-size: 12px;
+                color: Theme.subtle;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                Glyph { text: root.show-bytes ? "\u{E70E}" : "\u{E70D}"; font-size: 10px; color: Theme.accent; }
+                Text {
+                    text: root.show-bytes ? "Gesendete Bytes ausblenden" : "Gesendete Bytes anzeigen (" + root.plan.steps.length + " Reports)";
+                    font-size: 12px;
+                    color: Theme.accent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.show-bytes = !root.show-bytes;
+                        }
+                    }
+                }
+            }
+            if root.show-bytes: Rectangle {
+                background: Theme.faint;
+                border-radius: 6px;
+                height: min(220px, steps.preferred-height);
+                bytes-view := ScrollView {
+                    content-height: steps.preferred-height;
+                    steps := VerticalLayout {
+                        width: bytes-view.visible-width;
+                        padding: 12px;
+                        spacing: 10px;
+                        for step in root.plan.steps: VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: step.label;
+                                font-size: 12px;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: step.bytes;
+                                font-size: 11px;
+                                font-family: "Consolas";
+                                color: Theme.subtle;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                padding-top: 6px;
+                FButton {
+                    text: "Abbrechen";
+                    enabled: !root.busy;
+                    clicked => {
+                        root.cancel();
+                    }
+                }
+                FButton {
+                    text: root.busy ? "Wird geschrieben …" : "Schreiben";
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.confirm();
+                    }
+                }
+            }
         }
     }
 }
@@ -750,7 +995,34 @@ export component AppWindow inherits Window {
     in-out property <int> selected: 0;
     in property <bool> demo: false;
     in property <string> version;
+    // Still looking for devices.
+    in property <bool> loading;
+    // Edited values of the selected device (DPI and polling cards).
+    in-out property <[float]> edit-stages;
+    in-out property <int> edit-active;
+    in-out property <int> edit-polling;
+    // The edited values differ from the device.
+    in property <bool> dirty;
+    // The device thread is working (planning, writing).
+    in property <bool> busy;
+    in property <bool> can-restore;
+    in property <bool> can-restore-original;
+    in property <string> restore-label;
+    // Result line above the cards; kind 0 info, 1 success, 2 warning, 3 error.
+    in property <string> message;
+    in property <int> message-kind;
+    in property <bool> dialog-open;
+    in property <PlanView> dialog;
     callback select(int);
+    callback edited();
+    callback add-stage();
+    callback remove-stage();
+    callback apply();
+    callback discard();
+    // true: oldest backup (state before Feder), false: newest (undo).
+    callback restore(bool);
+    callback confirm();
+    callback cancel();
 
     // "dark" or "light" forces a color scheme; anything else follows Windows.
     public function force-scheme(scheme: string) {
@@ -859,7 +1131,7 @@ export component AppWindow inherits Window {
                     spacing: 4px;
                     horizontal-stretch: 1;
                     Text {
-                        text: root.devices.length > 0 ? root.devices[root.selected].name : "Keine Geräte";
+                        text: root.devices.length > 0 ? root.devices[root.selected].name : root.loading ? "Geräte werden gesucht …" : "Keine Geräte";
                         font-size: 28px;
                         font-weight: 600;
                         color: Theme.text;
@@ -903,6 +1175,17 @@ export component AppWindow inherits Window {
                     if root.demo: InfoBar {
                         text: "Designprobe: Alle Werte sind simuliert. Es wird nichts auf Geräte geschrieben.";
                     }
+                    if root.message != "": InfoBar {
+                        text: root.message;
+                        tint: root.message-kind == 1 ? Theme.success : root.message-kind == 2 ? Theme.caution : root.message-kind == 3 ? Theme.critical : Theme.accent;
+                        glyph: root.message-kind == 1 ? "\u{E73E}" : root.message-kind >= 2 ? "\u{E7BA}" : "\u{E946}";
+                    }
+                    if root.devices.length == 0 && !root.loading: Text {
+                        text: "Feder hat keine Maus gefunden, die sich schon einstellen lässt. Unterstützt werden in dieser Version Razer Naga V2 HyperSpeed, Naga X und DeathAdder Essential.";
+                        font-size: 13px;
+                        color: Theme.subtle;
+                        wrap: word-wrap;
+                    }
                     if root.devices.length > 0 && root.devices[root.selected].has-battery: BatteryHero {
                         item: root.devices[root.selected];
                     }
@@ -911,9 +1194,33 @@ export component AppWindow inherits Window {
                         if card.kind == CardKind.dpi: CardFrame {
                             title: card.title;
                             subtitle: card.subtitle;
-                            DpiContent { card: card; }
+                            DpiContent {
+                                card: card;
+                                stages <=> root.edit-stages;
+                                active <=> root.edit-active;
+                                edited => {
+                                    root.edited();
+                                }
+                                add-stage => {
+                                    root.add-stage();
+                                }
+                                remove-stage => {
+                                    root.remove-stage();
+                                }
+                            }
                         }
-                        if card.kind == CardKind.polling || card.kind == CardKind.noise || card.kind == CardKind.profiles: RowCard {
+                        if card.kind == CardKind.polling: RowCard {
+                            title: card.title;
+                            subtitle: card.subtitle;
+                            Segmented {
+                                options: card.options;
+                                selected <=> root.edit-polling;
+                                activated => {
+                                    root.edited();
+                                }
+                            }
+                        }
+                        if card.kind == CardKind.noise || card.kind == CardKind.profiles: RowCard {
                             title: card.title;
                             subtitle: card.subtitle;
                             Segmented {
@@ -954,6 +1261,87 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+
+            if !root.demo && (root.dirty || root.can-restore): Rectangle {
+                height: 64px;
+                background: Theme.card;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.stroke;
+                }
+                HorizontalLayout {
+                    padding-left: 32px;
+                    padding-right: 32px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.dirty ? "Nicht übernommene Änderungen" : root.restore-label;
+                            font-size: 13px;
+                            color: Theme.subtle;
+                            overflow: elide;
+                        }
+                    }
+                    if !root.dirty && root.can-restore-original: VerticalLayout {
+                        alignment: center;
+                        FButton {
+                            text: "Ursprungszustand …";
+                            enabled: !root.busy;
+                            clicked => {
+                                root.restore(true);
+                            }
+                        }
+                    }
+                    if !root.dirty: VerticalLayout {
+                        alignment: center;
+                        FButton {
+                            text: "Letzte Änderung rückgängig …";
+                            enabled: !root.busy;
+                            clicked => {
+                                root.restore(false);
+                            }
+                        }
+                    }
+                    if root.dirty: VerticalLayout {
+                        alignment: center;
+                        FButton {
+                            text: "Verwerfen";
+                            enabled: !root.busy;
+                            clicked => {
+                                root.discard();
+                            }
+                        }
+                    }
+                    if root.dirty: VerticalLayout {
+                        alignment: center;
+                        FButton {
+                            text: root.busy ? "Wird geprüft …" : "Übernehmen …";
+                            primary: true;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.apply();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog-open: ConfirmDialog {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        plan: root.dialog;
+        busy: root.busy;
+        confirm => {
+            root.confirm();
+        }
+        cancel => {
+            root.cancel();
         }
     }
 }

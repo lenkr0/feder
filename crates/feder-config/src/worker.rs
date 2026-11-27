@@ -1,0 +1,230 @@
+//! The device thread: owns all opened devices, reads them, plans and runs
+//! writes. The window only sees plain data ([`DeviceView`], [`PlanText`]).
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::{self, JoinHandle};
+
+use feder_core::write::{self, Backup, ConfigDevice, WriteConsent, WritePlan};
+use feder_core::{Battery, Capability, Connection, DeviceKind, DeviceSettings};
+use feder_win::hid::WinHidProvider;
+
+use crate::view;
+
+/// What the window asks the device thread to do.
+#[derive(Debug)]
+pub enum Command {
+    /// Find devices and read them.
+    Load,
+    /// Plan the change of device `index` to `wanted`.
+    Plan {
+        index: usize,
+        wanted: DeviceSettings,
+    },
+    /// Plan restoring a backup of device `index`: the oldest one (the state
+    /// before Feder changed anything) or the newest one (undo the last write).
+    Restore { index: usize, original: bool },
+    /// The user confirmed the plan shown in the dialog.
+    Confirm,
+    /// The user closed the dialog without writing.
+    Cancel,
+    /// The window closed: end the thread.
+    Quit,
+}
+
+/// A device as the window shows it.
+#[derive(Clone, Debug)]
+pub struct DeviceView {
+    pub name: String,
+    pub kind: DeviceKind,
+    pub connection: Connection,
+    pub battery: Option<Battery>,
+    pub capabilities: Vec<Capability>,
+    /// Current settings, or why they could not be read.
+    pub settings: Result<DeviceSettings, String>,
+    /// Creation time of the newest backup, if there is one.
+    pub newest_backup: Option<String>,
+    /// Creation time of the oldest backup, if it differs from the newest.
+    pub oldest_backup: Option<String>,
+}
+
+/// A plan, worded for the confirmation dialog.
+#[derive(Clone, Debug, Default)]
+pub struct PlanText {
+    pub title: String,
+    pub changes: Vec<String>,
+    pub storage: String,
+    pub flash: bool,
+    pub backup: String,
+    pub notes: Vec<String>,
+    pub steps: Vec<(String, String)>,
+}
+
+/// How a result line is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+/// What the device thread reports back.
+#[derive(Debug)]
+pub enum Event {
+    Devices(Vec<DeviceView>),
+    /// A plan waits for confirmation (`None`: nothing to write).
+    Planned(Option<PlanText>),
+    /// A write (or restore) finished; `view` is the device read again.
+    Written {
+        index: usize,
+        view: DeviceView,
+        message: String,
+        tone: Tone,
+    },
+    /// Something failed before anything was written.
+    Failed(String),
+}
+
+/// Starts the device thread. `notify` is called on that thread for every
+/// event. The thread ends when the sender is dropped.
+pub fn start(notify: impl Fn(Event) + Send + 'static) -> (Sender<Command>, JoinHandle<()>) {
+    let (tx, rx) = mpsc::channel();
+    let thread = thread::Builder::new()
+        .name("devices".into())
+        .spawn(move || run(&rx, &notify))
+        .expect("spawning the device thread");
+    (tx, thread)
+}
+
+fn backup_dir() -> PathBuf {
+    feder_win::paths::backup_dir().unwrap_or_else(|| PathBuf::from("backups"))
+}
+
+fn backup_key(device: &dyn ConfigDevice) -> String {
+    let info = device.info();
+    info.db_id.unwrap_or(&info.name).to_owned()
+}
+
+/// The oldest (`original`) or newest readable backup of `device`.
+fn find_backup(dir: &Path, device: &dyn ConfigDevice, original: bool) -> Option<(PathBuf, Backup)> {
+    let mut paths = Backup::list(dir, &backup_key(device));
+    if !original {
+        paths.reverse();
+    }
+    paths
+        .into_iter()
+        .find_map(|path| Backup::load(&path).ok().map(|b| (path, b)))
+}
+
+fn view_of(dir: &Path, device: &mut dyn ConfigDevice) -> DeviceView {
+    let settings = device.read_settings().map_err(|e| e.to_string());
+    let info = device.info().clone();
+    let newest = find_backup(dir, device, false);
+    let oldest = find_backup(dir, device, true);
+    DeviceView {
+        name: info.name,
+        kind: info.kind,
+        connection: info.connection,
+        battery: device.battery(),
+        capabilities: device.capabilities().to_vec(),
+        settings,
+        newest_backup: newest.as_ref().map(|(_, b)| b.created.clone()),
+        oldest_backup: oldest
+            .filter(|(path, _)| newest.as_ref().is_some_and(|(p, _)| p != path))
+            .map(|(_, b)| b.created),
+    }
+}
+
+fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
+    let dir = backup_dir();
+    let provider = WinHidProvider;
+    let mut devices: Vec<Box<dyn ConfigDevice>> = Vec::new();
+    // The plan shown in the dialog and the device it belongs to.
+    let mut pending: Option<(usize, WritePlan)> = None;
+
+    while let Ok(command) = rx.recv() {
+        match command {
+            Command::Load => {
+                pending = None;
+                devices = feder_razer::config::find(&provider);
+                let views = devices
+                    .iter_mut()
+                    .map(|d| view_of(&dir, d.as_mut()))
+                    .collect();
+                notify(Event::Devices(views));
+            }
+            Command::Plan { index, wanted } => {
+                pending = None;
+                let Some(device) = devices.get_mut(index) else {
+                    continue;
+                };
+                match device.plan(&wanted) {
+                    Ok(plan) if plan.is_empty() => notify(Event::Planned(None)),
+                    Ok(plan) => {
+                        let title = format!("Änderungen auf „{}“ schreiben?", device.info().name);
+                        let text = view::plan_text(&plan, device.info(), &dir, title);
+                        pending = Some((index, plan));
+                        notify(Event::Planned(Some(text)));
+                    }
+                    Err(e) => notify(Event::Failed(format!("Planen fehlgeschlagen: {e}"))),
+                }
+            }
+            Command::Restore { index, original } => {
+                pending = None;
+                let Some(device) = devices.get_mut(index) else {
+                    continue;
+                };
+                let Some((_, backup)) = find_backup(&dir, device.as_ref(), original) else {
+                    notify(Event::Failed(
+                        "Für dieses Gerät gibt es keine Sicherung.".into(),
+                    ));
+                    continue;
+                };
+                match device.plan_restore(&backup) {
+                    Ok(plan) if plan.is_empty() => notify(Event::Planned(None)),
+                    Ok(plan) => {
+                        let name = &device.info().name;
+                        let title = if original {
+                            format!("Ursprünglichen Zustand von „{name}“ wiederherstellen?")
+                        } else {
+                            format!("Letzte Änderung an „{name}“ rückgängig machen?")
+                        };
+                        let text = view::plan_text(&plan, device.info(), &dir, title);
+                        pending = Some((index, plan));
+                        notify(Event::Planned(Some(text)));
+                    }
+                    Err(e) => notify(Event::Failed(format!(
+                        "Wiederherstellen nicht möglich: {e}"
+                    ))),
+                }
+            }
+            Command::Cancel => pending = None,
+            Command::Quit => break,
+            Command::Confirm => {
+                let Some((index, plan)) = pending.take() else {
+                    continue;
+                };
+                let Some(device) = devices.get_mut(index) else {
+                    continue;
+                };
+                // The user confirmed exactly this plan in the dialog.
+                let consent = WriteConsent::confirmed_by_user(&plan);
+                let result = write::apply(device.as_mut(), &plan, consent, &dir);
+                let view = view_of(&dir, device.as_mut());
+                match result {
+                    Err(e) => notify(Event::Failed(format!("Nichts geschrieben: {e}"))),
+                    Ok(applied) => {
+                        let (message, tone) = view::outcome_text(&applied, &plan);
+                        notify(Event::Written {
+                            index,
+                            view,
+                            message,
+                            tone,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
