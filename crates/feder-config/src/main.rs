@@ -14,6 +14,7 @@ mod ui {
     slint::include_modules!();
 }
 
+mod buttons;
 mod controller;
 mod demo;
 mod view;

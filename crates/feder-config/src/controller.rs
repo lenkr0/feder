@@ -5,11 +5,15 @@ use std::cell::RefCell;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+use feder_core::button::{Action, ButtonAssign, ButtonInfo};
 use feder_core::{Capability, Connection, DeviceKind as CoreKind};
 use feder_win::watch::HidWatcher;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode};
 
-use crate::ui::{AppWindow, Card, CardKind, DeviceItem, DeviceKind, PlanView, StepView};
+use crate::buttons;
+use crate::ui::{
+    AppWindow, ButtonItem, Card, CardKind, DeviceItem, DeviceKind, PlanView, StepView,
+};
 use crate::view;
 use crate::worker::{self, Command, DeviceView, Event, PlanText, Tone};
 use crate::{model, texts};
@@ -27,6 +31,91 @@ struct State {
     selected: usize,
     commands: Option<Sender<Command>>,
     watcher: Option<HidWatcher>,
+    editor: ButtonEditor,
+}
+
+/// Edit state of the button editor for the selected device.
+#[derive(Default)]
+struct ButtonEditor {
+    /// Controls in display order and how many of them form the side grid.
+    infos: Vec<ButtonInfo>,
+    grid: usize,
+    layers: u8,
+    /// Assignments as edited (both layers).
+    edits: Vec<ButtonAssign>,
+    layer: u8,
+    selected: Option<usize>,
+    /// Kind picked in the editor before a key was recorded.
+    pending_kind: Option<i32>,
+}
+
+impl ButtonEditor {
+    fn load(capabilities: &[Capability], buttons: &[ButtonAssign]) -> Self {
+        let Some((infos, layers)) = capabilities.iter().find_map(|c| match c {
+            Capability::ButtonRemap { buttons, layers } => Some((buttons.clone(), *layers)),
+            _ => None,
+        }) else {
+            return ButtonEditor::default();
+        };
+        let (infos, grid) = buttons::ordered(&infos);
+        ButtonEditor {
+            infos,
+            grid,
+            layers,
+            edits: buttons.to_vec(),
+            ..ButtonEditor::default()
+        }
+    }
+
+    fn assign(&self, id: u8, layer: u8) -> Option<&ButtonAssign> {
+        self.edits
+            .iter()
+            .find(|a| a.button == id && a.layer == layer)
+    }
+
+    fn set(&mut self, action: Action) {
+        let Some(info) = self.selected.and_then(|i| self.infos.get(i)) else {
+            return;
+        };
+        if info.locked {
+            return;
+        }
+        let (id, layer) = (info.id, self.layer);
+        if let Some(a) = self
+            .edits
+            .iter_mut()
+            .find(|a| a.button == id && a.layer == layer)
+        {
+            a.function = action.encode();
+        }
+        self.pending_kind = None;
+    }
+
+    /// HyperShift layer of the side buttons = their normal key plus
+    /// `modifier` (FF14-style hotbars). Buttons without a key stay as they are.
+    fn copy_normal(&mut self, modifier: u8) {
+        for id in 0x40..=0x4B {
+            let key = match self.assign(id, 0).map(ButtonAssign::action) {
+                Some(Action::Key { modifiers, usage }) => Some((modifiers, usage)),
+                // Factory short form `02 01 mods usage`.
+                Some(Action::Other(f)) if f[0] == 0x02 && f[1] == 1 => Some((f[2], f[3])),
+                _ => None,
+            };
+            if let Some((modifiers, usage)) = key
+                && let Some(a) = self
+                    .edits
+                    .iter_mut()
+                    .find(|a| a.button == id && a.layer == 1)
+            {
+                a.function = Action::Key {
+                    modifiers: modifiers | modifier,
+                    usage,
+                }
+                .encode();
+            }
+        }
+        self.pending_kind = None;
+    }
 }
 
 thread_local! {
@@ -129,7 +218,111 @@ pub fn start(app: &AppWindow) -> (Sender<Command>, std::thread::JoinHandle<()>) 
         let _ = t.send(Command::Cancel);
     });
 
+    let weak = app.as_weak();
+    app.on_button_select(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        editor(|e| {
+            e.selected = usize::try_from(i).ok();
+            e.pending_kind = None;
+        });
+        show_buttons(&app);
+    });
+    let weak = app.as_weak();
+    app.on_button_layer_changed(move |layer| {
+        let Some(app) = weak.upgrade() else { return };
+        editor(|e| {
+            e.layer = u8::try_from(layer).unwrap_or(0);
+            e.pending_kind = None;
+        });
+        show_buttons(&app);
+    });
+    let weak = app.as_weak();
+    app.on_button_kind_changed(move |kind| {
+        let Some(app) = weak.upgrade() else { return };
+        editor(|e| match buttons::action_for(kind, 0) {
+            Some(action) => e.set(action),
+            None => e.pending_kind = Some(kind),
+        });
+        show_buttons(&app);
+        update_dirty(&app);
+    });
+    let weak = app.as_weak();
+    app.on_button_choice_changed(move |choice| {
+        let Some(app) = weak.upgrade() else { return };
+        let kind = app.get_button_kind();
+        if let Some(action) = buttons::action_for(kind, usize::try_from(choice).unwrap_or(0)) {
+            editor(|e| e.set(action));
+        }
+        show_buttons(&app);
+        update_dirty(&app);
+    });
+    let weak = app.as_weak();
+    app.on_button_key_recorded(move |text, ctrl, shift, alt, meta| {
+        let Some(app) = weak.upgrade() else { return };
+        if let Some(action) = buttons::recorded_key(&text, ctrl, shift, alt, meta) {
+            editor(|e| e.set(action));
+            show_buttons(&app);
+            update_dirty(&app);
+        }
+    });
+
+    let weak = app.as_weak();
+    app.on_button_copy_normal(move |modifier| {
+        let Some(app) = weak.upgrade() else { return };
+        editor(|e| e.copy_normal(u8::try_from(modifier).unwrap_or(0)));
+        show_buttons(&app);
+        update_dirty(&app);
+    });
+
     (tx, thread)
+}
+
+fn editor(f: impl FnOnce(&mut ButtonEditor)) {
+    STATE.with(|s| f(&mut s.borrow_mut().editor));
+}
+
+/// Fills the button editor's properties from its state.
+fn show_buttons(app: &AppWindow) {
+    STATE.with(|s| {
+        let state = s.borrow();
+        let e = &state.editor;
+        let original: &[ButtonAssign] = state
+            .devices
+            .get(state.selected)
+            .and_then(|d| d.settings.as_ref().ok())
+            .map_or(&[], |s| s.buttons.as_slice());
+        let items: Vec<ButtonItem> = e
+            .infos
+            .iter()
+            .map(|info| {
+                let current = e.assign(info.id, e.layer);
+                let action = current.map_or(Action::Disabled, |a| a.action());
+                ButtonItem {
+                    name: buttons::button_name(info).into(),
+                    action: buttons::action_label(action).into(),
+                    locked: info.locked,
+                    changed: current.is_some_and(|c| !original.contains(c)),
+                }
+            })
+            .collect();
+        app.set_button_items(model(items));
+        app.set_button_grid_count(e.grid as i32);
+        app.set_button_layers(i32::from(e.layers));
+        app.set_button_layer(i32::from(e.layer));
+        app.set_button_selected(e.selected.map_or(-1, |i| i as i32));
+        let action = e
+            .selected
+            .and_then(|i| e.infos.get(i))
+            .and_then(|info| e.assign(info.id, e.layer))
+            .map_or(Action::Disabled, |a| a.action());
+        let (kind, choice) = buttons::kind_and_choice(action);
+        app.set_button_kind(e.pending_kind.unwrap_or(kind));
+        app.set_button_choice(if e.pending_kind.is_some() { -1 } else { choice });
+        app.set_button_key_label(match action {
+            Action::Key { .. } if e.pending_kind.is_none() => buttons::action_label(action).into(),
+            _ => SharedString::new(),
+        });
+    });
 }
 
 fn selected() -> usize {
@@ -230,7 +423,7 @@ fn show_message(app: &AppWindow, text: &str, tone: Tone) {
 
 /// Shows device `index` with its current values and no pending edits.
 fn show_device(app: &AppWindow, index: usize) {
-    STATE.with(|s| {
+    let editor = STATE.with(|s| {
         let mut state = s.borrow_mut();
         let index = index.min(state.devices.len().saturating_sub(1));
         state.selected = index;
@@ -240,8 +433,9 @@ fn show_device(app: &AppWindow, index: usize) {
         let Some(device) = state.devices.get(index) else {
             app.set_cards(model(Vec::new()));
             app.set_can_restore(false);
-            return;
+            return ButtonEditor::default();
         };
+        let mut editor = ButtonEditor::default();
         match &device.settings {
             Ok(settings) => {
                 let (stages, active, polling, lights) =
@@ -253,6 +447,7 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_edit_light_color(model(lights.iter().map(|l| color(l.1)).collect()));
                 app.set_edit_light_level(model(lights.iter().map(|l| l.2).collect()));
                 app.set_cards(model(cards(device)));
+                editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
             }
             Err(e) => {
                 app.set_cards(model(Vec::new()));
@@ -275,7 +470,10 @@ fn show_device(app: &AppWindow, index: usize) {
                 .unwrap_or_default()
                 .into(),
         );
+        editor
     });
+    STATE.with(|s| s.borrow_mut().editor = editor);
+    show_buttons(app);
 }
 
 /// Settings from the edit state of the selected device.
@@ -292,14 +490,18 @@ fn wanted(app: &AppWindow) -> Option<feder_core::DeviceSettings> {
             .zip(app.get_edit_light_level().iter())
             .map(|((effect, c), level)| (effect, [c.red(), c.green(), c.blue()], level))
             .collect();
-        Some(view::wanted(
+        let mut wanted = view::wanted(
             &stages,
             app.get_edit_active(),
             app.get_edit_polling(),
             &lights,
             current,
             &device.capabilities,
-        ))
+        );
+        if !state.editor.edits.is_empty() {
+            wanted.buttons = state.editor.edits.clone();
+        }
+        Some(wanted)
     })
 }
 
@@ -455,6 +657,12 @@ fn cards(d: &DeviceView) -> Vec<Card> {
                     ..Default::default()
                 })
             }
+            Capability::ButtonRemap { .. } => Some(Card {
+                kind: CardKind::Buttons,
+                title: "Tasten".into(),
+                subtitle: "Belegung im Speicher der Maus; gilt auch ohne Feder und an anderen PCs".into(),
+                ..Default::default()
+            }),
             Capability::Lighting { zones } => {
                 let names: Vec<&str> = zones.iter().map(|z| view::zone_label(&z.name)).collect();
                 Some(Card {

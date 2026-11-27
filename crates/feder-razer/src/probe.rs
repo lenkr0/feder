@@ -26,6 +26,8 @@ pub struct RazerReport {
     pub low_battery_raw: Option<u8>,
     /// Lighting zones from the device database.
     pub leds: Vec<LedReport>,
+    /// Button assignments, if read.
+    pub buttons: Option<Result<ButtonsReport, String>>,
     /// Commands the device does not support.
     pub unsupported: Vec<&'static str>,
     pub errors: Vec<String>,
@@ -41,6 +43,32 @@ pub struct LedReport {
     pub brightness: Option<u8>,
     /// Raw effect record (0F:82), or why it could not be read.
     pub effect: Result<Vec<u8>, String>,
+}
+
+/// All button assignments: per control ID the function bytes of bank 0
+/// (active) and bank 1 (stored), each for the normal and the HyperShift layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ButtonsReport {
+    pub ids: Vec<u8>,
+    /// `[bank][layer]` per control, in the order of `ids`.
+    pub functions: Vec<[[[u8; 7]; 2]; 2]>,
+}
+
+/// Reads the button list and every assignment (4 reads per control).
+pub fn read_buttons<T: HidTransport>(session: &mut Razer<T>) -> Result<ButtonsReport, RazerError> {
+    let ids = session.button_ids()?;
+    let mut functions = Vec::with_capacity(ids.len());
+    for &id in &ids {
+        let mut f = [[[0u8; 7]; 2]; 2];
+        for bank in 0..2u8 {
+            for layer in 0..2u8 {
+                f[usize::from(bank)][usize::from(layer)] =
+                    session.button_function(bank, id, layer)?;
+            }
+        }
+        functions.push(f);
+    }
+    Ok(ButtonsReport { ids, functions })
 }
 
 /// Transaction IDs tried for lighting: the device's own, then 0x3F.
@@ -168,6 +196,9 @@ pub fn run_with<T: HidTransport>(
             }
             session.set_txid(own);
             report.leds.push(found);
+        }
+        if def.is_some_and(|d| d.has(CapabilityKind::ButtonRemap)) {
+            report.buttons = Some(read_buttons(&mut session).map_err(|e| e.to_string()));
         }
     }
     (report, session.into_inner())

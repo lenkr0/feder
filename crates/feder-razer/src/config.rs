@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use feder_core::button::{ButtonAssign, ButtonInfo, razer_button_name};
 use feder_core::db::{self, DeviceDef, Led};
 use feder_core::guard::WriteGate;
 use feder_core::transport::{HidInfo, HidProvider, HidTransport, OpenMode};
@@ -19,7 +20,9 @@ use feder_core::{
 };
 
 use crate::report::{self, BUFFER_LEN};
-use crate::{Razer, RazerError, RazerPolicy, battery_percent, is_control_collection, is_razer};
+use crate::{
+    LEFT_BUTTON, Razer, RazerError, RazerPolicy, battery_percent, is_control_collection, is_razer,
+};
 
 /// Settings the mouse keeps (Razer "VARSTORE").
 const VARSTORE: u8 = 0x01;
@@ -98,6 +101,13 @@ fn parse_effect(zone: u8, brightness: u8, a: &[u8]) -> ZoneLight {
     }
 }
 
+/// Request: store one button assignment in the stored profile (bank 1).
+pub fn set_button_request(txid: u8, assign: &ButtonAssign) -> [u8; BUFFER_LEN] {
+    let mut args = vec![0x01, assign.button, assign.layer];
+    args.extend_from_slice(&assign.function);
+    report::request(txid, 0x02, 0x0C, 0x0A, &args)
+}
+
 /// Request: set the polling rate.
 pub fn set_polling_request(txid: u8, hz: u16) -> Option<[u8; BUFFER_LEN]> {
     polling_code(hz).map(|code| report::request(txid, 0x00, 0x05, 1, &[code]))
@@ -148,6 +158,10 @@ pub struct RazerConfig {
     /// The mouse answers 04:86 (DPI stages).
     stages: Option<bool>,
     leds: &'static [Led],
+    /// The device stores button assignments (02:84 / 02:8C).
+    remap: bool,
+    /// Control IDs from 02:84, read once.
+    button_ids: Option<Vec<u8>>,
 }
 
 impl RazerConfig {
@@ -201,6 +215,8 @@ impl RazerConfig {
             capabilities,
             stages: None,
             leds: params.leds,
+            remap: def.has(CapabilityKind::ButtonRemap),
+            button_ids: None,
         }
     }
 
@@ -240,6 +256,75 @@ impl RazerConfig {
             lights.push(parse_effect(led.id, brightness, &record));
         }
         Ok(lights)
+    }
+
+    /// Stored assignments (bank 1) of every control, normal and HyperShift
+    /// layer. The first call reads the control list and adds the capability.
+    fn read_buttons(&mut self) -> std::result::Result<Vec<ButtonAssign>, RazerError> {
+        if !self.remap {
+            return Ok(Vec::new());
+        }
+        let ids = match &self.button_ids {
+            Some(ids) => ids.clone(),
+            None => {
+                let ids = self.session.button_ids()?;
+                self.capabilities.push(Capability::ButtonRemap {
+                    buttons: ids
+                        .iter()
+                        .map(|&id| ButtonInfo {
+                            id,
+                            name: razer_button_name(id),
+                            locked: id == LEFT_BUTTON,
+                        })
+                        .collect(),
+                    layers: 2,
+                });
+                self.button_ids = Some(ids.clone());
+                ids
+            }
+        };
+        let mut assigns = Vec::with_capacity(ids.len() * 2);
+        for layer in 0..2 {
+            for &id in &ids {
+                assigns.push(ButtonAssign {
+                    button: id,
+                    layer,
+                    function: self.session.button_function(1, id, layer)?,
+                });
+            }
+        }
+        Ok(assigns)
+    }
+
+    /// Button writes: the HyperShift layer first, then the normal layer of
+    /// every control changed in either layer (a HyperShift write sets a flag
+    /// that the normal-layer write clears; observed by OpenNaga).
+    fn button_steps(&self, before: &[ButtonAssign], after: &[ButtonAssign]) -> Vec<WriteStep> {
+        let txid = self.session.txid();
+        let changed: Vec<&ButtonAssign> = after.iter().filter(|a| !before.contains(a)).collect();
+        let mut steps = Vec::new();
+        let label = |a: &ButtonAssign| {
+            format!(
+                "assign {} ({}) (Razer 02:0C, stored profile)",
+                razer_button_name(a.button),
+                if a.layer == 0 { "normal" } else { "HyperShift" }
+            )
+        };
+        for a in changed.iter().filter(|a| a.layer == 1) {
+            steps.push(WriteStep {
+                label: label(a),
+                report: set_button_request(txid, a).to_vec(),
+            });
+        }
+        for a in after.iter().filter(|a| a.layer == 0) {
+            if changed.iter().any(|c| c.button == a.button) {
+                steps.push(WriteStep {
+                    label: label(a),
+                    report: set_button_request(txid, a).to_vec(),
+                });
+            }
+        }
+        steps
     }
 
     fn steps(&self, before: &DeviceSettings, after: &DeviceSettings) -> Result<Vec<WriteStep>> {
@@ -296,12 +381,14 @@ impl RazerConfig {
                 });
             }
         }
+        steps.extend(self.button_steps(&before.buttons, &after.buttons));
         Ok(steps)
     }
 
     fn plan_to(&mut self, wanted: &DeviceSettings) -> Result<WritePlan> {
-        wanted.validate(&self.capabilities)?;
+        // Reading first also adds capabilities found on the device (buttons).
         let before = self.read_settings()?;
+        wanted.validate(&self.capabilities)?;
         if self.stages == Some(false) && wanted.dpi.as_ref().is_some_and(|d| d.stages.len() > 1) {
             return Err(Error::InvalidData(
                 "this mouse does not store DPI stages".into(),
@@ -318,6 +405,42 @@ impl RazerConfig {
                 "lighting zones do not match the device".into(),
             ));
         }
+        let buttons = if wanted.buttons.is_empty() {
+            before.buttons.clone()
+        } else {
+            let key = |a: &ButtonAssign| (a.layer, a.button);
+            let mut want: Vec<(u8, u8)> = wanted.buttons.iter().map(key).collect();
+            let mut have: Vec<(u8, u8)> = before.buttons.iter().map(key).collect();
+            want.sort_unstable();
+            have.sort_unstable();
+            if want != have {
+                return Err(Error::InvalidData(
+                    "button assignments do not match the device".into(),
+                ));
+            }
+            for w in &wanted.buttons {
+                let old = before.buttons.iter().find(|b| key(b) == key(w));
+                if w.button == LEFT_BUTTON && old != Some(w) {
+                    return Err(Error::Refused("Feder never changes the left button".into()));
+                }
+            }
+            before
+                .buttons
+                .iter()
+                .map(|b| {
+                    *wanted
+                        .buttons
+                        .iter()
+                        .find(|w| key(w) == key(b))
+                        .unwrap_or(b)
+                })
+                .collect()
+        };
+        if buttons != before.buttons && self.session.device_mode()? != 0x00 {
+            return Err(Error::Refused(
+                "the mouse is not in normal mode (another program uses driver mode)".into(),
+            ));
+        }
         let after = DeviceSettings {
             dpi: wanted.dpi.clone().or_else(|| before.dpi.clone()),
             polling_hz: wanted.polling_hz.or(before.polling_hz),
@@ -326,9 +449,16 @@ impl RazerConfig {
             } else {
                 wanted.lighting.clone()
             },
+            buttons,
         };
         let steps = self.steps(&before, &after)?;
-        Ok(WritePlan::new(before, after, steps, Storage::Persistent))
+        let mut plan = WritePlan::new(before, after, steps, Storage::Persistent);
+        if plan.before.buttons != plan.after.buttons {
+            plan = plan.with_note(
+                "Tastenbelegungen landen im gespeicherten Profil der Maus und gelten auch ohne Feder. Die linke Maustaste ändert Feder nie.",
+            );
+        }
+        Ok(plan)
     }
 }
 
@@ -355,10 +485,12 @@ impl ConfigDevice for RazerConfig {
         let dpi = self.read_dpi()?;
         let polling_hz = self.session.polling_hz()?;
         let lighting = self.read_lighting()?;
+        let buttons = self.read_buttons()?;
         Ok(DeviceSettings {
             dpi: Some(dpi),
             polling_hz,
             lighting,
+            buttons,
         })
     }
 
@@ -400,7 +532,19 @@ impl ConfigDevice for RazerConfig {
         }
         self.session.transport().disarm();
         result?;
-        self.read_settings()
+        let read = self.read_settings()?;
+        // The active view (bank 0) must mirror the stored profile.
+        if plan.before.buttons != plan.after.buttons {
+            for a in &read.buttons {
+                if self.session.button_function(0, a.button, a.layer)? != a.function {
+                    return Err(Error::Protocol(format!(
+                        "the active assignment of {} differs from the stored one",
+                        razer_button_name(a.button)
+                    )));
+                }
+            }
+        }
+        Ok(read)
     }
 }
 

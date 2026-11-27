@@ -9,6 +9,7 @@ pub mod autostart;
 pub mod bt;
 pub mod coordination;
 pub mod hid;
+pub mod keys;
 pub mod paths;
 pub mod process;
 pub mod registry;

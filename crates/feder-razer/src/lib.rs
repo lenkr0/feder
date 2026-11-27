@@ -15,7 +15,7 @@ pub mod probe;
 pub mod report;
 mod session;
 
-pub use policy::RazerPolicy;
+pub use policy::{LEFT_BUTTON, RazerPolicy};
 pub use session::{Razer, RazerError, battery_percent};
 
 use feder_core::transport::{Collection, HidInfo};

@@ -352,7 +352,13 @@ pub fn demo_specs() -> Vec<MockSpec> {
                     ],
                 },
                 Capability::ButtonRemap {
-                    buttons: 12,
+                    buttons: (0x40..0x4C)
+                        .map(|id| crate::button::ButtonInfo {
+                            id,
+                            name: crate::button::razer_button_name(id),
+                            locked: false,
+                        })
+                        .collect(),
                     layers: 2,
                 },
             ],

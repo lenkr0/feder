@@ -5,6 +5,7 @@ use std::path::Path;
 use feder_core::write::{Applied, DpiConfig, Storage, WritePlan, ZoneLight};
 use feder_core::{Capability, DeviceInfo, DeviceSettings, LightZone};
 
+use crate::buttons;
 use crate::worker::{PlanText, Tone};
 
 /// Effects offered per lighting zone, by effect ID.
@@ -148,6 +149,35 @@ pub fn changes(
                 percent(a.brightness)
             ));
         }
+    }
+    let infos = capabilities
+        .iter()
+        .find_map(|c| match c {
+            Capability::ButtonRemap { buttons, .. } => Some(buttons.as_slice()),
+            _ => None,
+        })
+        .unwrap_or(&[]);
+    for a in &after.buttons {
+        let Some(b) = before
+            .buttons
+            .iter()
+            .find(|b| b.button == a.button && b.layer == a.layer)
+        else {
+            continue;
+        };
+        if b.function == a.function {
+            continue;
+        }
+        let name = infos
+            .iter()
+            .find(|i| i.id == a.button)
+            .map_or_else(|| format!("Taste {:#04X}", a.button), buttons::button_name);
+        let layer = if a.layer == 0 { "" } else { " (HyperShift)" };
+        lines.push(format!(
+            "{name}{layer}: {} → {}",
+            buttons::action_label(b.action()),
+            buttons::action_label(a.action())
+        ));
     }
     lines
 }
@@ -363,6 +393,8 @@ pub fn wanted(
         dpi,
         polling_hz,
         lighting,
+        // The button editor fills these in (see the controller).
+        buttons: current.buttons.clone(),
     }
 }
 
@@ -378,6 +410,7 @@ mod tests {
             }),
             polling_hz: Some(hz),
             lighting: Vec::new(),
+            buttons: Vec::new(),
         }
     }
 

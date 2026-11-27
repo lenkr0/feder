@@ -5,7 +5,7 @@ use feder_core::mock::{self, MockSpec};
 use feder_core::{Capability, Connection, DeviceKind as CoreKind, NoiseMode};
 use slint::{Color, ComponentHandle, Model};
 
-use crate::ui::{AppWindow, Card, CardKind, DeviceItem, DeviceKind};
+use crate::ui::{AppWindow, ButtonItem, Card, CardKind, DeviceItem, DeviceKind};
 use crate::{model, texts, view};
 
 /// Fills the window with the demo devices.
@@ -59,6 +59,25 @@ fn show_page(app: &AppWindow, cards: &[Card]) {
         .collect(),
     ));
     app.set_edit_light_level(model(vec![100.0; zones]));
+    let buttons: Vec<ButtonItem> = cards
+        .iter()
+        .find(|c| c.kind == CardKind::Buttons)
+        .map(|c| {
+            c.labels
+                .iter()
+                .enumerate()
+                .map(|(i, label)| ButtonItem {
+                    name: format!("Seitentaste {}", i + 1).into(),
+                    action: label,
+                    locked: false,
+                    changed: false,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    app.set_button_grid_count(if buttons.len() == 12 { 12 } else { 0 });
+    app.set_button_layers(2);
+    app.set_button_items(model(buttons));
     app.set_cards(model(cards.to_vec()));
 }
 

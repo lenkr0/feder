@@ -116,11 +116,19 @@ fn find_backup(dir: &Path, device: &dyn ConfigDevice, original: bool) -> Option<
         .into_iter()
         .filter_map(|path| Backup::load(&path).ok().map(|b| (path, b)));
     let (path, mut first) = backups.next()?;
-    if original && first.settings.lighting.is_empty() {
-        // Backups from before lighting support hold no lighting; its original
-        // state is in the oldest backup that has it.
-        if let Some((_, with_light)) = backups.find(|(_, b)| !b.settings.lighting.is_empty()) {
-            first.settings.lighting = with_light.settings.lighting;
+    if original {
+        // Backups from before lighting and button support hold neither; their
+        // original state is in the oldest backup that has it.
+        let rest: Vec<Backup> = backups.map(|(_, b)| b).collect();
+        if first.settings.lighting.is_empty()
+            && let Some(b) = rest.iter().find(|b| !b.settings.lighting.is_empty())
+        {
+            first.settings.lighting = b.settings.lighting.clone();
+        }
+        if first.settings.buttons.is_empty()
+            && let Some(b) = rest.iter().find(|b| !b.settings.buttons.is_empty())
+        {
+            first.settings.buttons = b.settings.buttons.clone();
         }
     }
     Some((path, first))

@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use feder_core::button::{Action, ButtonAssign, HYPERSHIFT};
 use feder_core::capture::{Capture, Replay};
 use feder_core::db;
 use feder_core::guard::hex;
@@ -11,8 +12,8 @@ use feder_core::write::{
 };
 use feder_core::{DeviceId, Error};
 use feder_razer::config::{
-    RazerConfig, set_dpi_request, set_dpi_stages_request, set_led_brightness_request,
-    set_led_effect_request, set_polling_request,
+    RazerConfig, set_button_request, set_dpi_request, set_dpi_stages_request,
+    set_led_brightness_request, set_led_effect_request, set_polling_request,
 };
 use feder_razer::report::request;
 
@@ -23,7 +24,15 @@ struct Script {
     text: String,
     /// What the LEDs report: (zone, brightness, 0F:82 record).
     lights: Vec<(u8, u8, Vec<u8>)>,
+    /// Stored assignments: (control, [normal, HyperShift]).
+    buttons: Vec<(u8, [[u8; 7]; 2])>,
+    /// The control list (02:84) is read once per device.
+    ids_read: bool,
 }
+
+const KEY_1: [u8; 7] = [0x02, 2, 0, 0x1E, 0, 0, 0];
+const KEY_2: [u8; 7] = [0x02, 2, 0, 0x1F, 0, 0, 0];
+const LEFT: [u8; 7] = [0x01, 1, 1, 0, 0, 0, 0];
 
 /// Effect record of the Naga X as read on 2026-11-27: spectrum.
 fn spectrum(zone: u8) -> Vec<u8> {
@@ -37,7 +46,32 @@ impl Script {
                    product = \"Razer Naga X\"\ncollections = \"000C:0001/0/0/91\"\n---\n"
                 .into(),
             lights: vec![(0x01, 0xA8, spectrum(0x01)), (0x11, 0xA8, spectrum(0x11))],
+            buttons: vec![
+                (0x01, [LEFT, LEFT]),
+                (0x40, [KEY_1, KEY_1]),
+                (0x41, [KEY_2, KEY_2]),
+            ],
+            ids_read: false,
         }
+    }
+
+    fn button(&mut self, id: u8, functions: [[u8; 7]; 2]) -> &mut Self {
+        let slot = self.buttons.iter_mut().find(|b| b.0 == id).unwrap();
+        slot.1 = functions;
+        self
+    }
+
+    /// Reads of `bank` for both layers, as `read_settings` (bank 1) or the
+    /// mirror check after a write (bank 0) asks for them.
+    fn read_bank(&mut self, bank: u8) -> &mut Self {
+        for layer in 0..2u8 {
+            for (id, f) in self.buttons.clone() {
+                let mut reply = vec![bank, id, 0];
+                reply.extend_from_slice(&f[usize::from(layer)]);
+                self.ok(&request(TXID, 0x02, 0x8C, 0x0A, &[bank, id, layer]), &reply);
+            }
+        }
+        self
     }
 
     fn light(&mut self, zone: u8, brightness: u8, record: Vec<u8>) -> &mut Self {
@@ -76,7 +110,13 @@ impl Script {
             );
             self.ok(&request(TXID, 0x0F, 0x82, 0x0C, &[0x01, zone]), &record);
         }
-        self
+        if !self.ids_read {
+            self.ids_read = true;
+            let mut ids = vec![self.buttons.len() as u8];
+            ids.extend(self.buttons.iter().map(|b| b.0));
+            self.ok(&request(TXID, 0x02, 0x84, 0x16, &[]), &ids);
+        }
+        self.read_bank(1)
     }
 
     fn device(&self) -> RazerConfig {
@@ -97,6 +137,7 @@ fn wanted() -> DeviceSettings {
         }),
         polling_hz: Some(500),
         lighting: Vec::new(),
+        buttons: Vec::new(),
     }
 }
 
@@ -207,6 +248,7 @@ fn restoring_a_backup_plans_the_old_values() {
         }),
         polling_hz: Some(1000),
         lighting: Vec::new(),
+        buttons: Vec::new(),
     };
     let backup = Backup::new(&info, old.clone());
     let plan = device.plan_restore(&backup).unwrap();
@@ -259,6 +301,7 @@ fn lighting_is_planned_written_and_read_back() {
         dpi: None,
         polling_hz: None,
         lighting: vec![red.clone(), side],
+        buttons: Vec::new(),
     };
     let plan = device.plan(&wanted).unwrap();
     assert_eq!(plan.steps.len(), 2, "only the scroll wheel changes");
@@ -282,4 +325,92 @@ fn lighting_is_planned_written_and_read_back() {
     .unwrap();
     assert!(applied.verified(&plan), "{:?}", applied.outcome);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn assign(button: u8, layer: u8, function: [u8; 7]) -> ButtonAssign {
+    ButtonAssign {
+        button,
+        layer,
+        function,
+    }
+}
+
+#[test]
+fn buttons_hypershift_layer_first_then_normal_and_mirror_checked() {
+    // Side button 1 becomes HyperShift, side button 2 types "1" with HyperShift.
+    let wanted_buttons = vec![
+        assign(0x01, 0, LEFT),
+        assign(0x40, 0, HYPERSHIFT),
+        assign(0x41, 0, KEY_2),
+        assign(0x01, 1, LEFT),
+        assign(0x40, 1, KEY_1),
+        assign(0x41, 1, KEY_1),
+    ];
+    let mut script = Script::new();
+    script.read_settings(&STAGES, 2, 0x01); // plan
+    // plan checks the device mode before button writes
+    script.ok(&request(TXID, 0x00, 0x84, 0x02, &[]), &[0x00, 0x00]);
+    script.read_settings(&STAGES, 2, 0x01); // backup
+    script
+        .echo(&set_button_request(TXID, &assign(0x41, 1, KEY_1)))
+        .echo(&set_button_request(TXID, &assign(0x40, 0, HYPERSHIFT)))
+        .echo(&set_button_request(TXID, &assign(0x41, 0, KEY_2)))
+        .button(0x40, [HYPERSHIFT, KEY_1])
+        .button(0x41, [KEY_2, KEY_1])
+        .read_settings(&STAGES, 2, 0x01) // read back
+        .read_bank(0); // mirror
+    let mut device = script.device();
+    let wanted = DeviceSettings {
+        dpi: None,
+        polling_hz: None,
+        lighting: Vec::new(),
+        buttons: wanted_buttons,
+    };
+    let plan = device.plan(&wanted).unwrap();
+    let order: Vec<(u8, u8)> = plan
+        .steps
+        .iter()
+        .map(|s| (s.report[10], s.report[11]))
+        .collect();
+    assert_eq!(
+        order,
+        [(0x41, 1), (0x40, 0), (0x41, 0)],
+        "HyperShift layer first"
+    );
+    assert!(plan.notes.iter().any(|n| n.contains("linke Maustaste")));
+    assert_eq!(
+        Action::decode(plan.after.buttons[1].function),
+        Action::HyperShift
+    );
+
+    let dir = temp_dir("razer-buttons");
+    let applied = write::apply(
+        &mut device,
+        &plan,
+        WriteConsent::confirmed_by_user(&plan),
+        &dir,
+    )
+    .unwrap();
+    assert!(applied.verified(&plan), "{:?}", applied.outcome);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_left_button_is_never_changed() {
+    let mut script = Script::new();
+    script.read_settings(&STAGES, 2, 0x01);
+    let mut device = script.device();
+    let wanted = DeviceSettings {
+        buttons: vec![
+            assign(0x01, 0, KEY_1),
+            assign(0x40, 0, KEY_1),
+            assign(0x41, 0, KEY_2),
+            assign(0x01, 1, LEFT),
+            assign(0x40, 1, KEY_1),
+            assign(0x41, 1, KEY_2),
+        ],
+        ..DeviceSettings::default()
+    };
+    let err = device.plan(&wanted).unwrap_err();
+    assert!(matches!(err, Error::Refused(_)), "{err}");
 }

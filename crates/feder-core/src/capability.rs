@@ -40,8 +40,12 @@ pub enum Capability {
     PollingRate { rates_hz: Vec<u16> },
     /// Controllable lighting zones.
     Lighting { zones: Vec<LightZone> },
-    /// Remappable buttons.
-    ButtonRemap { buttons: u8, layers: u8 },
+    /// Remappable buttons (stored in the device).
+    ButtonRemap {
+        buttons: Vec<crate::button::ButtonInfo>,
+        /// 2 with a HyperShift layer.
+        layers: u8,
+    },
     /// Profiles stored in the device.
     OnboardProfiles { count: u8 },
     /// Remappable keyboard matrix (e.g. VIA).

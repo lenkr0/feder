@@ -34,6 +34,14 @@ export struct Card {
     colors: [color],
 }
 
+// One remappable control as the button editor shows it (current layer).
+export struct ButtonItem {
+    name: string,
+    action: string,
+    locked: bool,
+    changed: bool,
+}
+
 // One report of a write plan, shown in the confirmation dialog.
 export struct StepView {
     label: string,
@@ -771,45 +779,291 @@ component LightingContent inherits VerticalLayout {
 }
 
 component ButtonCell inherits Rectangle {
-    in property <int> number;
-    in property <string> action;
-    height: 52px;
+    in property <ButtonItem> item;
+    in property <string> number;
+    in property <bool> selected;
+    callback clicked;
+    height: 54px;
     horizontal-stretch: 1;
     border-radius: 6px;
-    background: touch.has-hover ? Theme.faint-strong : Theme.faint;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.accent;
+    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint-strong : Theme.faint;
     animate background { duration: 120ms; }
     VerticalLayout {
         padding: 8px;
         spacing: 2px;
-        Text {
-            text: root.number;
-            font-size: 11px;
-            color: Theme.subtle;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.number;
+                font-size: 11px;
+                color: Theme.subtle;
+                horizontal-stretch: 1;
+            }
+            if root.item.changed: Text {
+                text: "●";
+                font-size: 10px;
+                color: Theme.accent;
+            }
         }
         Text {
-            text: root.action;
+            text: root.item.action;
             font-size: 13px;
             font-weight: 600;
             color: Theme.text;
             overflow: elide;
         }
     }
-    touch := TouchArea { }
-}
-
-component ButtonsContent inherits VerticalLayout {
-    in property <Card> card;
-    spacing: 8px;
-    for row in [0, 1, 2, 3]: HorizontalLayout {
-        spacing: 8px;
-        for col in [0, 1, 2]: ButtonCell {
-            number: row * 3 + col + 1;
-            action: root.card.labels[row * 3 + col];
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
         }
     }
-    Segmented {
-        options: root.card.options;
-        selected: root.card.selected;
+}
+
+// A control outside the side-button grid.
+component ButtonRow inherits Rectangle {
+    in property <ButtonItem> item;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    border-radius: 6px;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.accent;
+    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        Text {
+            text: root.item.name;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            min-width: 160px;
+        }
+        Text {
+            text: (root.item.locked ? "🔒 " : "") + root.item.action;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.item.locked ? Theme.subtle : Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.item.changed: Text {
+            text: "●";
+            font-size: 10px;
+            color: Theme.accent;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Field that records a key combination while focused.
+component KeyRecorder inherits Rectangle {
+    in property <string> label;
+    callback recorded(string, bool, bool, bool, bool);
+    property <bool> active: scope.has-focus;
+    height: 40px;
+    min-width: 240px;
+    border-radius: 6px;
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.accent : Theme.stroke;
+    background: Theme.card;
+    Text {
+        text: root.active ? "Taste(n) jetzt drücken …" : (root.label != "" ? root.label : "Klicken und Taste drücken");
+        font-size: 13px;
+        font-weight: root.active ? 400 : 600;
+        color: root.active ? Theme.subtle : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        clicked => {
+            scope.focus();
+        }
+    }
+    scope := FocusScope {
+        key-pressed(event) => {
+            root.recorded(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta);
+            accept
+        }
+    }
+}
+
+// The button editor: layer switch, side-button grid, other controls and the
+// editor of the selected control. The data lives in the window properties.
+component ButtonsContent inherits VerticalLayout {
+    in property <[ButtonItem]> items;
+    in property <int> grid-count;
+    in property <int> layers;
+    in-out property <int> layer;
+    in property <int> selected;
+    in property <int> kind;
+    in property <int> choice;
+    in property <string> key-label;
+    callback select(int);
+    callback layer-changed(int);
+    callback kind-changed(int);
+    callback choice-changed(int);
+    callback key-recorded(string, bool, bool, bool, bool);
+    // Fills the HyperShift layer of the side buttons with their normal keys
+    // plus a modifier (1 Ctrl, 2 Shift, 4 Alt).
+    callback copy-normal(int);
+    spacing: 12px;
+    if root.layers > 1: HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        Segmented {
+            options: ["Normal", "HyperShift"];
+            selected <=> root.layer;
+            activated(i) => {
+                root.layer-changed(i);
+            }
+        }
+        if root.layer == 1 && root.grid-count == 12: HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: "Seitentasten wie Normal, mit";
+                font-size: 12px;
+                color: Theme.subtle;
+                vertical-alignment: center;
+            }
+            Chip {
+                text: "+ Strg";
+                clicked => {
+                    root.copy-normal(1);
+                }
+            }
+            Chip {
+                text: "+ Umschalt";
+                clicked => {
+                    root.copy-normal(2);
+                }
+            }
+            Chip {
+                text: "+ Alt";
+                clicked => {
+                    root.copy-normal(4);
+                }
+            }
+        }
+    }
+    if root.grid-count == 12: VerticalLayout {
+        spacing: 8px;
+        for row in [0, 1, 2, 3]: HorizontalLayout {
+            spacing: 8px;
+            for col in [0, 1, 2]: ButtonCell {
+                number: row * 3 + col + 1;
+                item: root.items[row * 3 + col];
+                selected: root.selected == row * 3 + col;
+                clicked => {
+                    root.select(row * 3 + col);
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        for item[i] in root.items: VerticalLayout {
+            if i >= root.grid-count: ButtonRow {
+                item: item;
+                selected: root.selected == i;
+                clicked => {
+                    root.select(i);
+                }
+            }
+        }
+    }
+    if root.selected >= 0: Rectangle {
+        background: Theme.faint;
+        border-radius: 8px;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+            Text {
+                text: root.items[root.selected].name + (root.layers > 1 ? (root.layer == 0 ? " · Normal" : " · HyperShift") : "");
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            if root.items[root.selected].locked: Text {
+                text: "Gesperrt: Die linke Maustaste ändert Feder nie, damit die Maus immer bedienbar bleibt.";
+                font-size: 12px;
+                color: Theme.subtle;
+                wrap: word-wrap;
+            }
+            if !root.items[root.selected].locked: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: root.layer == 0 ? ["Taste", "Maustaste", "DPI", "Medien", "HyperShift", "Aus"] : ["Taste", "Maustaste", "DPI", "Medien", "Aus"];
+                        selected: root.layer == 0 ? root.kind : (root.kind == 5 ? 4 : root.kind);
+                        activated(i) => {
+                            root.kind-changed(root.layer == 0 ? i : (i == 4 ? 5 : i));
+                        }
+                    }
+                }
+                if root.kind == 0: HorizontalLayout {
+                    alignment: start;
+                    KeyRecorder {
+                        label: root.key-label;
+                        recorded(text, c, s, a, m) => {
+                            root.key-recorded(text, c, s, a, m);
+                        }
+                    }
+                }
+                if root.kind == 1: HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: ["Rechtsklick", "Mausrad-Klick", "Zurück", "Vor", "Rad hoch", "Rad runter"];
+                        selected: root.choice;
+                        activated(i) => {
+                            root.choice-changed(i);
+                        }
+                    }
+                }
+                if root.kind == 2: HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: ["DPI hoch", "DPI runter", "DPI-Stufe wechseln"];
+                        selected: root.choice;
+                        activated(i) => {
+                            root.choice-changed(i);
+                        }
+                    }
+                }
+                if root.kind == 3: HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: ["Play/Pause", "Nächster", "Vorheriger", "Lauter", "Leiser", "Stumm"];
+                        selected: root.choice;
+                        activated(i) => {
+                            root.choice-changed(i);
+                        }
+                    }
+                }
+                if root.kind == 4: Text {
+                    text: "Solange diese Taste gedrückt ist, gilt die HyperShift-Ebene.";
+                    font-size: 12px;
+                    color: Theme.subtle;
+                }
+                if root.kind == -1: Text {
+                    text: "Diese Belegung (z. B. ein Makro) kann Feder nicht bearbeiten. Eine Auswahl oben ersetzt sie.";
+                    font-size: 12px;
+                    color: Theme.subtle;
+                    wrap: word-wrap;
+                }
+            }
+        }
     }
 }
 
@@ -1183,6 +1437,21 @@ export component AppWindow inherits Window {
     in-out property <[float]> edit-stages;
     in-out property <int> edit-active;
     in-out property <int> edit-polling;
+    // Button editor (see ButtonsContent).
+    in property <[ButtonItem]> button-items;
+    in property <int> button-grid-count;
+    in property <int> button-layers;
+    in-out property <int> button-layer;
+    in property <int> button-selected: -1;
+    in property <int> button-kind;
+    in property <int> button-choice: -1;
+    in property <string> button-key-label;
+    callback button-select(int);
+    callback button-layer-changed(int);
+    callback button-kind-changed(int);
+    callback button-choice-changed(int);
+    callback button-key-recorded(string, bool, bool, bool, bool);
+    callback button-copy-normal(int);
     // Per lighting zone: effect index, colour, brightness in percent.
     in-out property <[int]> edit-light-effect;
     in-out property <[color]> edit-light-color;
@@ -1430,7 +1699,34 @@ export component AppWindow inherits Window {
                         if card.kind == CardKind.buttons: CardFrame {
                             title: card.title;
                             subtitle: card.subtitle;
-                            ButtonsContent { card: card; }
+                            ButtonsContent {
+                                items: root.button-items;
+                                grid-count: root.button-grid-count;
+                                layers: root.button-layers;
+                                layer <=> root.button-layer;
+                                selected: root.button-selected;
+                                kind: root.button-kind;
+                                choice: root.button-choice;
+                                key-label: root.button-key-label;
+                                select(i) => {
+                                    root.button-select(i);
+                                }
+                                layer-changed(i) => {
+                                    root.button-layer-changed(i);
+                                }
+                                kind-changed(i) => {
+                                    root.button-kind-changed(i);
+                                }
+                                choice-changed(i) => {
+                                    root.button-choice-changed(i);
+                                }
+                                key-recorded(t, c, s, a, m) => {
+                                    root.button-key-recorded(t, c, s, a, m);
+                                }
+                                copy-normal(m) => {
+                                    root.button-copy-normal(m);
+                                }
+                            }
                         }
                         if card.kind == CardKind.equalizer: CardFrame {
                             title: card.title;

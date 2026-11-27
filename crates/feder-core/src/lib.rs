@@ -12,6 +12,7 @@
 //! Nothing in this crate talks to Windows; platform code lives in `feder-win`.
 
 pub mod battery;
+pub mod button;
 pub mod capability;
 pub mod capture;
 pub mod conflict;

@@ -87,3 +87,54 @@ fn deathadder_essential_2021_wired() {
     assert_eq!(r.dpi_stages, Some((3, STAGES.to_vec())));
     assert_eq!(r.polling_hz, Some(1000));
 }
+
+/// Probe with lighting and buttons (captures from 2026-11-27 evening).
+fn probe_full(path: &str) -> RazerReport {
+    let full = format!("{}/../../fixtures/razer/{path}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"));
+    let replay = Replay::new(&Capture::parse(&text).unwrap()).unwrap();
+    let guarded = ReadOnly::new(replay, Box::new(RazerPolicy));
+    let (report, guarded) = probe::run(guarded, Some(Duration::ZERO));
+    assert_eq!(
+        guarded.into_inner().remaining(),
+        0,
+        "all events of {path} used"
+    );
+    assert!(report.errors.is_empty(), "{path}: {:?}", report.errors);
+    report
+}
+
+#[test]
+fn naga_x_buttons_are_the_factory_number_row() {
+    use feder_core::button::Action;
+    let r = probe_full("naga-x/usb-0096-buttons.fcap");
+    let b = r.buttons.unwrap().unwrap();
+    assert_eq!(b.ids.len(), 18);
+    let side_1 = b.ids.iter().position(|&id| id == 0x40).unwrap();
+    // Bank 1 (stored), normal layer: key "1".
+    assert_eq!(
+        Action::decode(b.functions[side_1][1][0]),
+        Action::Key {
+            modifiers: 0,
+            usage: 0x1E
+        }
+    );
+    // The active view mirrors the stored profile.
+    assert!(b.functions.iter().all(|f| f[0] == f[1]));
+    assert!(b.ids.contains(&0x60), "single DPI button");
+}
+
+#[test]
+fn naga_v2_hyperspeed_has_21_controls_with_short_key_form() {
+    use feder_core::button::Action;
+    let r = probe_full("naga-v2-hyperspeed/dongle-00b4-buttons.fcap");
+    let b = r.buttons.unwrap().unwrap();
+    assert_eq!(b.ids.len(), 21);
+    let side_1 = b.ids.iter().position(|&id| id == 0x40).unwrap();
+    let f = b.functions[side_1][1][0];
+    assert_eq!(f, [0x02, 0x01, 0x00, 0x1E, 0, 0, 0]);
+    assert!(
+        matches!(Action::decode(f), Action::Other(_)),
+        "kept as raw bytes"
+    );
+}

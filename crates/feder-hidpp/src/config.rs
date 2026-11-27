@@ -203,6 +203,7 @@ impl HidppConfig {
             }),
             polling_hz: Some(values.rate_hz),
             lighting: Vec::new(),
+            buttons: Vec::new(),
         })
     }
 

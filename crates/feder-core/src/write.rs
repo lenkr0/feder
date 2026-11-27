@@ -80,6 +80,8 @@ pub struct DeviceSettings {
     pub polling_hz: Option<u16>,
     /// One entry per lighting zone (empty: no lighting).
     pub lighting: Vec<ZoneLight>,
+    /// Stored button assignments, both layers (empty: not configurable).
+    pub buttons: Vec<crate::button::ButtonAssign>,
 }
 
 impl DeviceSettings {
@@ -89,6 +91,7 @@ impl DeviceSettings {
     pub fn matches(&self, other: &DeviceSettings) -> bool {
         self.dpi == other.dpi
             && self.polling_hz == other.polling_hz
+            && self.buttons == other.buttons
             && self.lighting.len() == other.lighting.len()
             && self
                 .lighting
@@ -152,6 +155,33 @@ impl DeviceSettings {
                         "{} has one colour only",
                         zone.name
                     )));
+                }
+            }
+        }
+        if !self.buttons.is_empty() {
+            let Some((buttons, layers)) = capabilities.iter().find_map(|c| match c {
+                Capability::ButtonRemap { buttons, layers } => Some((buttons, *layers)),
+                _ => None,
+            }) else {
+                return Err(Error::Unsupported);
+            };
+            for b in &self.buttons {
+                if !buttons.iter().any(|i| i.id == b.button) {
+                    return Err(Error::InvalidData(format!(
+                        "unknown control {:#04X}",
+                        b.button
+                    )));
+                }
+                if b.layer >= layers {
+                    return Err(Error::InvalidData("unknown layer".into()));
+                }
+                if b.function[0] == 0x0C && b.function != crate::button::HYPERSHIFT {
+                    return Err(Error::InvalidData("only HyperShift while held".into()));
+                }
+                if b.layer == 1 && b.function == crate::button::HYPERSHIFT {
+                    return Err(Error::InvalidData(
+                        "HyperShift in the HyperShift layer".into(),
+                    ));
                 }
             }
         }
@@ -457,6 +487,7 @@ mod tests {
             }),
             polling_hz: Some(hz),
             lighting: Vec::new(),
+            buttons: Vec::new(),
         }
     }
 

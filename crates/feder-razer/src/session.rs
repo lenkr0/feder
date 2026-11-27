@@ -214,6 +214,29 @@ impl<T: HidTransport> Razer<T> {
         Ok(u16::from_be_bytes([a[0], a[1]]))
     }
 
+    /// IDs of the controls whose assignment can be read (02:84).
+    pub fn button_ids(&mut self) -> Result<Vec<u8>, RazerError> {
+        let a = self.get(0x02, 0x84, 0x16, &[])?;
+        let count = usize::from(a[0]).min(21);
+        Ok(a[1..=count].to_vec())
+    }
+
+    /// Assignment of one control (02:8C): `bank` 0 is the active view, 1 the
+    /// stored profile; `layer` 0 normal, 1 HyperShift. Returns the seven
+    /// function bytes.
+    pub fn button_function(&mut self, bank: u8, id: u8, layer: u8) -> Result<[u8; 7], RazerError> {
+        let a = self.get(0x02, 0x8C, 0x0A, &[bank, id, layer])?;
+        if a[0] != bank || a[1] != id {
+            return Err(RazerError::Protocol(format!(
+                "assignment reply for bank {} control {:#04X}, asked for bank {bank} control {id:#04X}",
+                a[0], a[1]
+            )));
+        }
+        let mut f = [0u8; 7];
+        f.copy_from_slice(&a[3..10]);
+        Ok(f)
+    }
+
     /// Brightness of one LED (0–255), as stored (VARSTORE).
     pub fn led_brightness(&mut self, led: u8) -> Result<u8, RazerError> {
         Ok(self.get(0x0F, 0x84, 0x03, &[0x01, led, 0x00])?[2])

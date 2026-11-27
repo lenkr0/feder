@@ -340,6 +340,26 @@ fn razer_lines(r: &feder_razer::probe::RazerReport) -> Vec<String> {
             led.id, led.name
         ));
     }
+    match &r.buttons {
+        Some(Ok(b)) => {
+            lines.push(format!("Buttons ({}):", b.ids.len()));
+            for (id, f) in b.ids.iter().zip(&b.functions) {
+                let hex7 = |x: &[u8; 7]| feder_core::guard::hex(x);
+                let mirror = if f[0] == f[1] {
+                    ""
+                } else {
+                    "  (bank 0 differs)"
+                };
+                lines.push(format!(
+                    "  0x{id:02X}: normal {} | HyperShift {}{mirror}",
+                    hex7(&f[1][0]),
+                    hex7(&f[1][1])
+                ));
+            }
+        }
+        Some(Err(e)) => lines.push(format!("Buttons: {e}")),
+        None => {}
+    }
     if !r.unsupported.is_empty() {
         lines.push(format!("Not supported: {}", r.unsupported.join(", ")));
     }
