@@ -28,8 +28,9 @@ All notable changes to Feder are documented here. The format follows
   Naga X): side-button grid and other controls, Normal and HyperShift layer,
   keys recorded from the keyboard in its current layout, mouse buttons, DPI,
   media keys and HyperShift; "side buttons like Normal, with Ctrl/Shift/Alt"
-  for game hotbars. The left button is never changed. Not yet tested by
-  writing to a real mouse.
+  for game hotbars. The left button is never changed. A first assignment
+  was written and verified on a Naga V2 HyperSpeed; the HyperShift layer is
+  not yet tested on a device.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
   or the oldest backup (`%APPDATA%\Feder\backups`).
 - The window follows plugging and unplugging, cannot close during a write

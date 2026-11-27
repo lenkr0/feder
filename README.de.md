@@ -43,7 +43,7 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 | Logitech PRO X SUPERLIGHT 2 | ja | DPI, Abfragerate | Akku im Tray; DPI-Stufen und Abfragerate einstellbar (Onboard-Profil) |
 | Logitech MX Keys S | ja | Beleuchtung, Fn-Sperre | Akku im Tray funktioniert (Bolt); Einstellungen in Phase 8 |
 | Andere Logitech-Geräte (LIGHTSPEED, Bolt, Unifying) | ja, wenn sie ihren Akku melden | - | sollte funktionieren, ungetestet |
-| Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | Akku im Tray; DPI-Stufen und Abfragerate einstellbar; Tasten-Editor (erster Test am Gerät steht aus) |
+| Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | Akku im Tray; DPI-Stufen und Abfragerate einstellbar; Tasten-Editor (erste Belegung am Gerät geprüft) |
 | Razer Naga X | – (Kabel) | DPI, Abfragerate, Beleuchtung, 12 Seitentasten | DPI-Stufen, Abfragerate und Beleuchtung einstellbar; Tasten-Editor (erster Test am Gerät steht aus) |
 | Razer DeathAdder Essential (inkl. 2021) | – (Kabel) | DPI, Abfragerate, Beleuchtung | Modell 2021: DPI-Stufen, Abfragerate und Beleuchtung einstellbar |
 | MCHOSE GX87 (VIA) | in Prüfung | Tastenbelegung, Beleuchtung | geplant (Phasen 8, 10) |

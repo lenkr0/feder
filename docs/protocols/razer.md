@@ -100,7 +100,8 @@ from the original 006E.
 - After unplugging and replugging the Naga X the written lighting was still set (VARSTORE).
 - LEDs shine linearly: a pastel screen colour such as `FF 4D 4F` looks light pink. Feder
   gamma-corrects screen colours (exponent 2.2) before writing them.
-- Not written yet: the DeathAdder Essential's single-colour logo.
+- DeathAdder Essential (2021): logo brightness written (168 → 255 → 31) and read back with its
+  usual transaction ID 0xFF.
 
 ## Button assignments (read-only, 2026-11-27)
 
@@ -122,8 +123,10 @@ Factory functions (7 bytes):
 | Wheel, clicks | `01 01 09/0A`, `01 01 01/02/03` | the same |
 
 Writing (`02:0C` to bank 1, HyperShift layer first, then the normal layer, then compare banks 0
-and 1) follows OpenNaga's procedure verified on the Naga V2 HyperSpeed. **Feder has not written
-an assignment to a real mouse yet.**
+and 1) follows OpenNaga's procedure verified on the Naga V2 HyperSpeed. First write with
+Feder (2026-11-27): one assignment on the Naga V2 HyperSpeed through the dongle, read back from
+bank 1 and bank 0, and it worked in use. Not yet tested: the HyperShift layer and whether an
+assignment survives switching the mouse off and on.
 
 ## Still open
 
@@ -131,5 +134,5 @@ an assignment to a real mouse yet.**
   with the mouse untouched for longer than its sleep timer).
 - Battery of the Naga V2 HyperSpeed over Bluetooth (068E:00B5).
 - Behaviour with Razer Synapse and its filter drivers installed.
-- Writing button assignments on a real mouse (planned test: FF14 hotbars on the Naga V2
-  HyperSpeed, HyperShift on "DPI down", Ctrl layer).
+- Button assignments: HyperShift layer and persistence across power cycles (planned test:
+  FF14 hotbars on the Naga V2 HyperSpeed, HyperShift on "DPI down", Ctrl layer).

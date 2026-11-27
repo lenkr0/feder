@@ -40,7 +40,7 @@ Other system tray icons*.
 | Logitech PRO X SUPERLIGHT 2 | yes | DPI, polling rate | battery in tray; DPI stages and polling rate configurable (onboard profile) |
 | Logitech MX Keys S | yes | backlight, Fn lock | battery in tray works (Bolt); settings in phase 8 |
 | Other Logitech devices (LIGHTSPEED, Bolt, Unifying) | yes, if they report their battery | - | expected to work, untested |
-| Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; DPI stages and polling rate configurable; button editor (first test on the device pending) |
+| Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; DPI stages and polling rate configurable; button editor (first assignment tested) |
 | Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | DPI stages, polling rate and lighting configurable; button editor (first test on the device pending) |
 | Razer DeathAdder Essential (incl. 2021) | – (wired) | DPI, polling rate, lighting | 2021 model: DPI stages, polling rate and lighting configurable |
 | MCHOSE GX87 (VIA) | investigating | keymap, lighting | planned (phases 8, 10) |
