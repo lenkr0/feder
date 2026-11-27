@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use feder_core::capture::{Capture, Op};
 use feder_core::guard::{Access, Policy, RequestKind};
 
-use crate::features::{self, DEVICE_FW_INFO, FEATURE_SET, ROOT};
+use crate::features::{self, DEVICE_FW_INFO, FEATURE_SET, ONBOARD_PROFILES, ROOT};
+use crate::onboard::{DIRECTORY, ROM_FIRST};
 use crate::{LONG, SHORT, VERY_LONG};
 
 /// Tells the read-only guard which HID++ requests only read.
@@ -67,8 +68,22 @@ impl Policy for HidppPolicy {
                 if b3 & 0x0F != self.swid {
                     return Access::Forbidden;
                 }
-                self.feature_at(dev, index)
-                    .map_or(Access::Forbidden, |f| features::access(f, b3 >> 4))
+                let Some(feature) = self.feature_at(dev, index) else {
+                    return Access::Forbidden;
+                };
+                let function = b3 >> 4;
+                if feature == ONBOARD_PROFILES && matches!(function, 3 | 6) {
+                    // Only user profile sectors: never the directory, never ROM.
+                    let sector = u16::from_be_bytes([r[4], r.get(5).copied().unwrap_or(0)]);
+                    if sector == DIRECTORY || sector >= ROM_FIRST {
+                        return Access::Forbidden;
+                    }
+                    if function == 6 && r.get(6..8) != Some(&[0, 0][..]) {
+                        // Partial writes (offset != 0) are never sent.
+                        return Access::Forbidden;
+                    }
+                }
+                features::access(feature, function)
             }
             _ => Access::Forbidden,
         }
@@ -218,6 +233,63 @@ mod tests {
         // … but the same call on another device index is not known yet.
         assert_eq!(
             p.classify(RequestKind::Output, &[0x10, 2, 0x04, 0x1E, 0, 0, 0]),
+            Access::Forbidden
+        );
+    }
+
+    #[test]
+    fn onboard_writes_only_reach_user_profile_sectors() {
+        let mut p = HidppPolicy::new(0x0C);
+        // Root getFeature(0x8100) → index 8.
+        let req = [0x10, 1, 0x00, 0x0C, 0x81, 0x00, 0];
+        assert!(p.accept(Some(&req), &long(&[0x11, 1, 0x00, 0x0C, 0x08, 0, 0])));
+        let write_start = |sector: [u8; 2], offset: u8| {
+            long(&[
+                0x11, 1, 0x08, 0x6C, sector[0], sector[1], 0, offset, 0, 0xFF,
+            ])
+        };
+        assert_eq!(
+            p.classify(RequestKind::Output, &write_start([0, 1], 0)),
+            Access::Write
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &write_start([0, 5], 0)),
+            Access::Write
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &write_start([0, 0], 0)),
+            Access::Forbidden,
+            "directory"
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &write_start([1, 1], 0)),
+            Access::Forbidden,
+            "ROM"
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &write_start([0, 1], 16)),
+            Access::Forbidden,
+            "partial write"
+        );
+        let select = |sector: [u8; 2]| [0x10, 1, 0x08, 0x3C, sector[0], sector[1], 0];
+        assert_eq!(
+            p.classify(RequestKind::Output, &select([0, 2])),
+            Access::Write
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &select([1, 1])),
+            Access::Forbidden
+        );
+        // Reading memory is fine anywhere; setting the mode is never sent.
+        assert_eq!(
+            p.classify(
+                RequestKind::Output,
+                &long(&[0x11, 1, 0x08, 0x5C, 0, 0, 0, 0])
+            ),
+            Access::Read
+        );
+        assert_eq!(
+            p.classify(RequestKind::Output, &[0x10, 1, 0x08, 0x1C, 2, 0, 0]),
             Access::Forbidden
         );
     }

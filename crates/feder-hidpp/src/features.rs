@@ -129,8 +129,9 @@ pub fn access(feature: u16, function: u8) -> Access {
         (EXTENDED_REPORT_RATE, 3) => Write,
         // 0 info, 2 get mode, 4 get profile, 5 read memory, 11 get DPI index.
         (ONBOARD_PROFILES, 0 | 2 | 4 | 5 | 11) => Read,
-        // 1 set mode, 3 set profile, 6-8 write memory, 12 set DPI index.
-        (ONBOARD_PROFILES, 1 | 3 | 6..=8 | 12) => Write,
+        // 3 set profile, 6-8 write memory (the policy also checks the sector).
+        // Setting the mode (1) and the DPI index (12) is not used.
+        (ONBOARD_PROFILES, 3 | 6..=8) => Write,
         _ => Forbidden,
     }
 }

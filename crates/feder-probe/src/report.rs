@@ -203,6 +203,68 @@ fn settings_lines(d: &DeviceReport) -> Vec<String> {
     if let Some(mode) = d.profile_mode {
         lines.push(format!("Profile mode: {mode:?}"));
     }
+    if let Some(o) = &d.onboard {
+        lines.extend(onboard_lines(o));
+    }
+    lines
+}
+
+fn crc_text(sector: &[u8]) -> &'static str {
+    if feder_hidpp::onboard::crc_ok(sector) {
+        "CRC ok"
+    } else {
+        "CRC invalid"
+    }
+}
+
+/// Text lines about the onboard-profile memory.
+fn onboard_lines(o: &feder_hidpp::probe::OnboardReport) -> Vec<String> {
+    let i = &o.info;
+    let mut lines = vec![format!(
+        "Onboard profiles: format {}, {} profiles + {} ROM, {} sectors of {} bytes",
+        i.format, i.profiles, i.rom_profiles, i.sectors, i.sector_size
+    )];
+    let entries: Vec<String> = o
+        .directory
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .take_while(|e| e[0..2] != [0xFF, 0xFF])
+        .map(|e| format!("{:02X}{:02X}:{:02X}{:02X}", e[0], e[1], e[2], e[3]))
+        .collect();
+    lines.push(format!(
+        "Profile directory: {} ({})",
+        if entries.is_empty() {
+            "empty".to_owned()
+        } else {
+            entries.join(" ")
+        },
+        crc_text(&o.directory)
+    ));
+    let kind = if i.is_user_profile(o.active) {
+        "user profile"
+    } else if o.active >= feder_hidpp::onboard::ROM_FIRST {
+        "ROM profile"
+    } else {
+        "unknown"
+    };
+    lines.push(format!(
+        "Active profile: sector {:#06X} ({kind}, {})",
+        o.active,
+        crc_text(&o.profile)
+    ));
+    match &o.values {
+        Ok(v) => {
+            let stages: Vec<String> = v.dpi_stages.iter().map(u16::to_string).collect();
+            lines.push(format!(
+                "Profile values: DPI stages {} (default stage {}), {} Hz",
+                stages.join(", "),
+                v.default_stage + 1,
+                v.rate_hz
+            ));
+        }
+        Err(e) => lines.push(format!("Profile values: not decoded ({e})")),
+    }
     lines
 }
 

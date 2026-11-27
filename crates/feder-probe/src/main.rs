@@ -361,7 +361,13 @@ fn listen(args: &[String]) -> Result<(), String> {
             };
             let guarded = ReadOnly::new(transport, Box::new(HidppPolicy::new(SWID_PROBE)));
             let mut session = Session::new(guarded, SWID_PROBE);
-            let result = probe::run_with(&mut session, probe::Options { settings: false });
+            let result = probe::run_with(
+                &mut session,
+                probe::Options {
+                    settings: false,
+                    onboard: false,
+                },
+            );
             let tables: Vec<(u8, Vec<feder_hidpp::FeatureEntry>)> = result
                 .devices
                 .iter()

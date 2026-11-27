@@ -13,6 +13,7 @@ pub mod backend;
 pub mod battery;
 mod error;
 pub mod features;
+pub mod onboard;
 mod policy;
 pub mod probe;
 pub mod receiver;

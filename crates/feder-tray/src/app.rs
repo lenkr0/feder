@@ -231,6 +231,7 @@ impl App {
                 Outcome::Default
             }
             WM_DESTROY => {
+                log::info!("tray window destroyed");
                 // SAFETY: posts WM_QUIT to this thread's queue.
                 unsafe { PostQuitMessage(0) };
                 Outcome::Handled(0)
@@ -292,8 +293,11 @@ impl App {
         match id {
             CMD_OPEN_CONFIG => self.open_config(),
             CMD_AUTOSTART => self.toggle_autostart(),
-            // SAFETY: posts WM_QUIT; cleanup happens after the message loop.
-            CMD_QUIT => unsafe { PostQuitMessage(0) },
+            CMD_QUIT => {
+                log::info!("quit from the tray menu");
+                // SAFETY: posts WM_QUIT; cleanup happens after the message loop.
+                unsafe { PostQuitMessage(0) };
+            }
             _ => {}
         }
     }

@@ -153,6 +153,33 @@ impl<T: HidTransport> Session<T> {
         })
     }
 
+    /// Sends a complete HID++ 2.0 request report (as built by
+    /// [`crate::onboard::request`]) byte for byte and returns the reply
+    /// parameters.
+    pub fn call_report(&mut self, report: &[u8]) -> Result<Vec<u8>, HidppError> {
+        if report.len() < 4 || !matches!(report[0], SHORT | LONG) {
+            return Err(HidppError::Transport(feder_core::Error::Protocol(
+                "not a HID++ request".into(),
+            )));
+        }
+        let (dev, feature_index, b3) = (report[1], report[2], report[3]);
+        self.transport.write_output(report)?;
+        self.wait(|r| {
+            if r.len() < 5 || !matches!(r[0], SHORT | LONG | VERY_LONG) || r[1] != dev {
+                return None;
+            }
+            if matches!(r[2], 0xFF | 0x8F) && r[3] == feature_index && r[4] == b3 {
+                let code = r.get(5).copied().unwrap_or(0);
+                return Some(Err(if r[2] == 0xFF {
+                    HidppError::V2(code)
+                } else {
+                    HidppError::V1(code)
+                }));
+            }
+            (r[2] == feature_index && r[3] == b3).then(|| Ok(r[4..].to_vec()))
+        })
+    }
+
     /// Reads a HID++ 1.0 register (receivers). Returns report bytes 4...
     pub fn read_register(
         &mut self,

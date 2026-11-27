@@ -5,7 +5,8 @@ use feder_core::Battery;
 use feder_core::db::{self, ReceiverKind};
 use feder_core::transport::HidTransport;
 
-use crate::features::{BATTERY_STATUS, BATTERY_VOLTAGE, UNIFIED_BATTERY};
+use crate::features::{BATTERY_STATUS, BATTERY_VOLTAGE, ONBOARD_PROFILES, UNIFIED_BATTERY};
+use crate::onboard::{self, OnboardInfo, ProfileValues};
 use crate::receiver::{self, Pairing};
 use crate::session::FeatureEntry;
 use crate::settings::{self, DpiInfo, ProfileMode, RateInfo};
@@ -42,7 +43,46 @@ pub struct DeviceReport {
     pub dpi: Option<DpiInfo>,
     pub rate: Option<RateInfo>,
     pub profile_mode: Option<ProfileMode>,
+    pub onboard: Option<OnboardReport>,
     pub errors: Vec<String>,
+}
+
+/// The onboard-profile memory as read by the probe (read-only).
+#[derive(Clone, Debug)]
+pub struct OnboardReport {
+    pub info: OnboardInfo,
+    /// Sector of the active profile.
+    pub active: u16,
+    /// The profile directory (sector 0).
+    pub directory: Vec<u8>,
+    /// The active profile sector.
+    pub profile: Vec<u8>,
+    /// DPI stages and report rate decoded from the active profile.
+    pub values: Result<ProfileValues, String>,
+}
+
+/// Reads the onboard-profile info, the directory and the active profile.
+pub fn read_onboard<T: HidTransport>(
+    session: &mut Session<T>,
+    dev: u8,
+    index: u8,
+) -> Result<OnboardReport, HidppError> {
+    let info = onboard::read_info(session, dev, index)?;
+    let active = onboard::current_profile(session, dev, index)?;
+    let directory =
+        onboard::read_sector(session, dev, index, onboard::DIRECTORY, info.sector_size)?;
+    let profile = onboard::read_sector(session, dev, index, active, info.sector_size)?;
+    let values = match info.layout() {
+        Some(layout) => onboard::decode(layout, &profile),
+        None => Err(format!("unknown profile format {}", info.format)),
+    };
+    Ok(OnboardReport {
+        info,
+        active,
+        directory,
+        profile,
+        values,
+    })
 }
 
 impl DeviceReport {
@@ -59,6 +99,7 @@ impl DeviceReport {
             dpi: None,
             rate: None,
             profile_mode: None,
+            onboard: None,
             errors: Vec::new(),
         }
     }
@@ -74,11 +115,16 @@ impl DeviceReport {
 pub struct Options {
     /// Also read DPI, report rate and profile mode.
     pub settings: bool,
+    /// Also read the onboard-profile memory (directory and active profile).
+    pub onboard: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { settings: true }
+        Options {
+            settings: true,
+            onboard: true,
+        }
     }
 }
 
@@ -191,5 +237,14 @@ fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport,
         Some(Ok(mode)) => device.profile_mode = Some(mode),
         Some(Err(e)) => note(device, "profile mode", e),
         None => {}
+    }
+    if !options.onboard {
+        return;
+    }
+    if let Some(i) = Session::<T>::find(&table, ONBOARD_PROFILES) {
+        match read_onboard(session, index, i) {
+            Ok(report) => device.onboard = Some(report),
+            Err(e) => note(device, "onboard profiles", e),
+        }
     }
 }

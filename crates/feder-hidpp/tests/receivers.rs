@@ -20,7 +20,12 @@ fn probe_fixture(path: &str) -> (ProbeResult, usize) {
     let replay = Replay::new(&capture).unwrap();
     let guarded = ReadOnly::new(replay, Box::new(HidppPolicy::new(SWID_PROBE)));
     let mut session = Session::new(guarded, SWID_PROBE);
-    let result = probe::run(&mut session);
+    // Recorded before the onboard-profile reads existed.
+    let options = probe::Options {
+        settings: true,
+        onboard: false,
+    };
+    let result = probe::run_with(&mut session, options);
     let left = session.into_inner().into_inner().remaining();
     (result, left)
 }

@@ -23,7 +23,13 @@ fn probe_fixture(name: &str) -> (ProbeResult, usize) {
     let guarded = ReadOnly::new(replay, Box::new(HidppPolicy::new(SWID_PROBE)));
     let mut session = Session::new(guarded, SWID_PROBE);
     // Recorded before the probe read DPI and report rate.
-    let result = probe::run_with(&mut session, Options { settings: false });
+    let result = probe::run_with(
+        &mut session,
+        Options {
+            settings: false,
+            onboard: false,
+        },
+    );
     let left = session.into_inner().into_inner().remaining();
     (result, left)
 }
