@@ -8,6 +8,28 @@ All notable changes to Feder are documented here. The format follows
 
 ### Added
 
+- The configuration window changes real devices: DPI stages, the active
+  (or default) stage and the polling rate of the Razer Naga V2 HyperSpeed,
+  Naga X and DeathAdder Essential (2021) and of the Logitech PRO X
+  SUPERLIGHT (its onboard profile in flash). The PRO X SUPERLIGHT 2 is
+  shown; writing follows after a test on the device.
+- Every write shows a confirmation dialog first: the changes, where they
+  are stored, the backup location and every report byte for byte. Nothing
+  is sent before the user clicks "Schreiben". Feder backs up the current
+  state, writes, reads back and reports whether the device holds the new
+  values.
+- "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
+  or the oldest backup (`%APPDATA%\Feder\backups`).
+- The window follows plugging and unplugging, cannot close during a write
+  and ends cleanly; `--demo` keeps the design probe.
+- While the window is open the tray pauses Razer battery polls; after a
+  write and when the window closes, the tray reads all devices again.
+- `feder-probe` reads Logitech onboard profiles (directory, active profile,
+  CRC, decoded values).
+- Protection: writes to the Logitech profile directory, ROM profiles and
+  partial sectors are refused before they are sent; Razer device-mode and
+  unknown commands are never sent.
+
 - Workspace with `feder-core`, `feder-win`, `feder-tray` and `feder-config`.
 - Device model, capabilities, registry and a mock backend with demo devices.
 - Device database as TOML, validated and embedded at build time.

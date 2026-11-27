@@ -70,6 +70,20 @@ from the original 006E.
 | DPI stages | Answered although research expected none: 400, 800, 1600, 3200, 6400, active 3. |
 | Polling rate | 1000 Hz |
 
+## Writing (Naga X, approved tests, 2026-11-27)
+
+| Command | Arguments | Result |
+|---|---|---|
+| 04:06 set DPI stages | `01` (VARSTORE), active stage (1-based), count, then per stage `id x x y y 00 00` with **0-based** IDs, size `7 × count + 3` | status 2; GET 04:86 then reports the IDs 1-based and the new values |
+| 04:05 set DPI | `01 xH xL yH yL 00 00` | status 2; GET 04:85 reports the new DPI |
+| 00:05 set polling rate | `01` 1000 Hz, `02` 500 Hz, `08` 125 Hz | status 2; GET 00:85 reports the new rate |
+
+- Every write was read back and matched.
+- **VARSTORE persists:** after unplugging and replugging the Naga X, DPI stages, the current DPI and 500 Hz were still set.
+- Restoring the first backup brought back 400/800/1600/3200/6400 (stage 2), 800 DPI and 1000 Hz.
+- The device mode is never written; the policy forbids 00:04 and every command Feder does not know.
+- Command layouts cross-checked with OpenNaga (MIT) and secbird (MIT/Apache-2.0); no code taken over.
+
 ## Still open
 
 - Whether a battery query wakes a sleeping Naga V2 HyperSpeed (needs a test

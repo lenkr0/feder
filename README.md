@@ -36,13 +36,13 @@ Other system tray icons*.
 
 | Device | Battery in tray | Settings | Status |
 |---|---|---|---|
-| Logitech PRO X SUPERLIGHT | yes | DPI, polling rate | battery in tray works; settings in phase 6 |
-| Logitech PRO X SUPERLIGHT 2 | yes | DPI, polling rate | battery in tray works; settings in phase 6 |
+| Logitech PRO X SUPERLIGHT | yes | DPI, polling rate | battery in tray; DPI stages and polling rate configurable (onboard profile) |
+| Logitech PRO X SUPERLIGHT 2 | yes | DPI, polling rate | battery in tray; settings shown, writing after a test on the device |
 | Logitech MX Keys S | yes | backlight, Fn lock | battery in tray works (Bolt); settings in phase 8 |
 | Other Logitech devices (LIGHTSPEED, Bolt, Unifying) | yes, if they report their battery | - | expected to work, untested |
-| Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; settings readable with `feder-probe` |
-| Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | settings readable with `feder-probe` |
-| Razer DeathAdder Essential (incl. 2021) | – (wired) | DPI, polling rate, lighting | 2021 model: settings readable with `feder-probe` |
+| Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; DPI stages and polling rate configurable |
+| Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | DPI stages and polling rate configurable |
+| Razer DeathAdder Essential (incl. 2021) | – (wired) | DPI, polling rate, lighting | 2021 model: DPI stages and polling rate configurable |
 | MCHOSE GX87 (VIA) | investigating | keymap, lighting | planned (phases 8, 10) |
 | Sennheiser MOMENTUM 4 | yes | noise cancelling | battery in tray works; settings in phase 9 |
 | EarFun Free Pro 3 | yes | EQ, gestures, battery left/right/case | battery in tray works; settings in phase 9 |

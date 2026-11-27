@@ -75,3 +75,36 @@ Captures: `fixtures/hidpp/mx-keys-s/bolt-c548-awake.fcap`, `bolt-c548-asleep.fca
 | SUPERLIGHT 2 switched off | `10 01 41 11 62 A9 40` (link down). |
 | SUPERLIGHT 2 switched on | 0x1D4B event 0, `10 01 41 11 A2 A9 40` (link up), 0x2202 event 0 (DPI 800), 0x8061 event 0 (index 3), 0x1004 event 0 (14 %, critical). |
 | SUPERLIGHT 2 waking from sleep (moved) | **Nothing.** Feder therefore asks paired devices without a known level again every 2 minutes. |
+
+## Onboard profiles of the PRO X SUPERLIGHT (2026-11-27)
+
+Capture (read-only): `fixtures/hidpp/pro-x-superlight/receiver-c547-onboard.fcap`.
+The writes below were made with `feder-config` after the user approved each one.
+
+### Reading
+
+| Request | Reply | Meaning |
+|---|---|---|
+| 0x8100 (index 0x08) fn 0 | `01 04 01 05 01 05 10 00 FF 0A 04` | memory model 1, **format 4**, macro format 1, 5 user profiles, 1 ROM profile, 5 buttons, 16 sectors of **255 bytes** |
+| fn 2 | `01` | onboard mode |
+| fn 4 | `00 01` | active profile = sector 0x0001 (user profile 1) |
+| fn 5, sector 0, offsets 0…224 and 239 | 16 bytes each | the read at offset 239 (`size - 16`) returns the tail; no read past the end was needed |
+
+- **Directory (sector 0):** `00 01 01 FF 00 02 00 FF 00 03 00 FF 00 04 00 FF 00 05 00 FF`, then `FF` up to the CRC `40 37`. The filler byte is `FF`, as G HUB writes it.
+- **Profile 1 (sector 0x0001):** `01` report interval 1 ms (1000 Hz), `02` default stage (3rd), `02` shift stage, then the stages `40 06 72 06 A4 06 80 0C 00 19` = 1600, 1650, 1700, 3200, 6400 (u16 LE). Live DPI (0x2201) was 1700, the default stage. Buttons at 0x20 (`80 01 00 01` …), name "PROFILE_NAME_DEFAULT" in UTF-16LE at 0xA0, CRC `BD F5`.
+- **CRC:** CRC-16/CCITT-FALSE over bytes 0–252, stored big-endian in 253–254. Matches for the directory and the profile.
+
+### Writing (approved test)
+
+| Step | Report | Result |
+|---|---|---|
+| fn 6 write start | `11 01 08 6C 00 01 00 00 00 FF` (sector 1, offset 0, 255 bytes) | ack |
+| fn 7 × 16 | 16 data bytes each, the last one padded with `00` | ack |
+| fn 8 write end | `10 01 08 8C 00 00 00` | ack (the mouse checks the CRC) |
+| fn 3 load profile | `10 01 08 3C 00 01 00` | ack |
+
+- The whole sequence over the LIGHTSPEED receiver took well under a second; every report was acknowledged.
+- Change 1000 → 500 Hz: only byte 0 (`01` → `02`) and the CRC (`BD F5` → `87 9C`) changed. The read-back sector was identical to the written image.
+- The live report rate (0x8060) was **500 Hz** after switching the mouse off and on, so the value lives in flash.
+- Restoring the backup image brought both the directory and the profile back **byte for byte** (CRC `BD F5`).
+- The directory was never written; its CRC stayed `40 37`.

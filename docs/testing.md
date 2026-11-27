@@ -34,3 +34,4 @@ Replay-Tests.
 | 3 | EarFun Free Pro 3, MOMENTUM 4 | A | Akku über Windows, Verbindungswechsel — **erledigt 2026-11-27** (inkl. sofortiger Akku-Events, siehe `docs/protocols/bluetooth.md`) |
 | 4 | PRO X SUPERLIGHT 2 (C54D), MX Keys S (Bolt C548 und Bluetooth) | A | Feature-Tabellen, Akku-Events, DPI/Polling lesen — **erledigt 2026-11-27** für Bolt; MX Keys S direkt per Bluetooth noch offen |
 | 5 | Naga V2 HyperSpeed (Dongle), Naga X, DeathAdder Essential | A oder B | Feature-Reports, Akku, DPI/Polling lesen — **erledigt 2026-11-27** (DeathAdder Essential 2021; siehe `docs/protocols/razer.md`); Naga V2 HS per Bluetooth noch offen |
+| 6 | Naga X, PRO X SUPERLIGHT (C547) | A | Schreiben mit Bestätigung, Rücklesen, Dauerhaftigkeit (Ab-/Anstecken bzw. Aus/Ein), Rückgängig und Ursprungszustand — **erledigt 2026-11-27**; SUPERLIGHT 2 (Format 6/7) noch offen |

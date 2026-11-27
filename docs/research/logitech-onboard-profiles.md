@@ -27,6 +27,10 @@ Confidence: **V** = verified in source code, or in a raw device log/dump that a 
 There is no public Logitech specification for 0x8100. The lekensteyn.nl mirror of the HID++ PDFs
 has no x8100 document (checked 2026-11-27).
 
+> **Verified on our SUPERLIGHT 1 (2026-11-27):** fn 0, the directory format, the format-4
+> layout, the CRC and the write sequence; see `docs/protocols/hidpp.md`. The SUPERLIGHT 2
+> (format 6/7) is still unverified.
+
 ## 1. What the two mice report
 
 | Item | SL1 (4093) | SL2 (40A9) | Conf | Source |
