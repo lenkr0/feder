@@ -43,8 +43,9 @@ Other system tray icons*.
 | Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | planned (phases 5–7) |
 | Razer DeathAdder Essential (incl. 2021) | – (wired) | DPI, polling rate, lighting | planned (phases 5–6) |
 | MCHOSE GX87 (VIA) | investigating | keymap, lighting | planned (phases 8, 10) |
-| Sennheiser MOMENTUM 4 | yes | noise cancelling | planned (phases 3, 9) |
-| EarFun Free Pro 3 | yes | EQ, gestures, battery left/right/case | planned (phases 3, 9) |
+| Sennheiser MOMENTUM 4 | yes | noise cancelling | battery in tray works; settings in phase 9 |
+| EarFun Free Pro 3 | yes | EQ, gestures, battery left/right/case | battery in tray works; settings in phase 9 |
+| Other Bluetooth headsets | yes, if they report their battery to Windows | – | works without a database entry |
 
 Your device is missing? Run `feder-probe.exe report` (only reading requests,
 serial numbers removed) and attach the report to a new issue.

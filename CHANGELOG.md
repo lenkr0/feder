@@ -32,3 +32,10 @@ All notable changes to Feder are documented here. The format follows
   `replay`, `redact`, `watch`.
 - First real fixtures: PRO X SUPERLIGHT on LIGHTSPEED receiver C547, awake and
   asleep (`docs/protocols/hidpp.md`).
+- Bluetooth headphones in the tray: battery level of the connected headset
+  (EarFun Free Pro 3, MOMENTUM 4 and any other hands-free headset), read from
+  Windows without talking to the headset. Connecting, disconnecting and
+  switching headphones update the tray immediately through a Windows device
+  query; the battery is re-read every 3 minutes as a fallback.
+- The tray rescans devices after waking from sleep.
+- `feder-probe bluetooth` lists paired Bluetooth devices as Feder sees them.

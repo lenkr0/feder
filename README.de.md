@@ -46,8 +46,9 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 | Razer Naga X | – (Kabel) | DPI, Abfragerate, Beleuchtung, 12 Seitentasten | geplant (Phasen 5–7) |
 | Razer DeathAdder Essential (inkl. 2021) | – (Kabel) | DPI, Abfragerate, Beleuchtung | geplant (Phasen 5–6) |
 | MCHOSE GX87 (VIA) | in Prüfung | Tastenbelegung, Beleuchtung | geplant (Phasen 8, 10) |
-| Sennheiser MOMENTUM 4 | ja | Geräuschunterdrückung | geplant (Phasen 3, 9) |
-| EarFun Free Pro 3 | ja | EQ, Gesten, Akku links/rechts/Case | geplant (Phasen 3, 9) |
+| Sennheiser MOMENTUM 4 | ja | Geräuschunterdrückung | Akku im Tray funktioniert; Einstellungen in Phase 9 |
+| EarFun Free Pro 3 | ja | EQ, Gesten, Akku links/rechts/Case | Akku im Tray funktioniert; Einstellungen in Phase 9 |
+| Andere Bluetooth-Kopfhörer | ja, wenn sie Windows ihren Akku melden | – | funktioniert ohne Datenbank-Eintrag |
 
 Dein Gerät fehlt? Starte `feder-probe.exe report` (nur lesende Anfragen,
 Seriennummern entfernt) und häng den Bericht an ein neues Issue.

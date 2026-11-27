@@ -11,9 +11,10 @@ short_name = "Momentum 4"
 vendor = "Sennheiser"
 kind = "headset"
 family = "bluetooth"
-status = "research"
+status = "verified"
 match = [{ bt_name = "MOMENTUM 4" }]
 expect = ["battery", "noise_control"]
+notes = "Battery via Windows verified 2026-11-27 (dual-mode: Classic + LE nodes). Control protocol (phase 9) unverified."
 
 [[device]]
 id = "earfun-free-pro-3"
@@ -22,7 +23,7 @@ short_name = "Free Pro 3"
 vendor = "EarFun"
 kind = "headset"
 family = "bluetooth"
-status = "research"
+status = "verified"
 match = [{ bt_name = "EarFun Free Pro 3" }]
 expect = ["battery", "noise_control", "equalizer", "gestures"]
-notes = "Battery left/right/case and the 10-band EQ come with phase 9."
+notes = "Battery via Windows verified 2026-11-27. Battery left/right/case, EQ and gestures come with phase 9."
