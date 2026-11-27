@@ -67,6 +67,11 @@ impl<T: HidTransport> Session<T> {
         self.timeout = timeout;
     }
 
+    /// How long a request waits for its reply.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
     pub fn transport(&mut self) -> &mut T {
         &mut self.transport
     }

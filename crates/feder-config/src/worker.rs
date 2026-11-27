@@ -28,6 +28,8 @@ pub enum Command {
     Confirm,
     /// The user closed the dialog without writing.
     Cancel,
+    /// Ask sleeping devices whether they answer again.
+    CheckAwake,
     /// The window closed: end the thread.
     Quit,
 }
@@ -46,6 +48,8 @@ pub struct DeviceView {
     pub newest_backup: Option<String>,
     /// Creation time of the oldest backup, if it differs from the newest.
     pub oldest_backup: Option<String>,
+    /// Known but asleep or switched off: no settings until it wakes.
+    pub asleep: bool,
 }
 
 /// A plan, worded for the confirmation dialog.
@@ -84,6 +88,8 @@ pub enum Event {
     },
     /// Something failed before anything was written.
     Failed(String),
+    /// A sleeping device answers again: read the devices again.
+    Woke,
 }
 
 /// Starts the device thread. `notify` is called on that thread for every
@@ -150,6 +156,7 @@ fn view_of(dir: &Path, device: &mut dyn ConfigDevice) -> DeviceView {
         oldest_backup: oldest
             .filter(|(path, _)| newest.as_ref().is_some_and(|(p, _)| p != path))
             .map(|(_, b)| b.created),
+        asleep: device.asleep(),
     }
 }
 
@@ -235,6 +242,12 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 }
             }
             Command::Cancel => pending = None,
+            Command::CheckAwake => {
+                if devices.iter_mut().any(|d| d.asleep() && d.woke_up()) {
+                    log::info!("a sleeping device answers again");
+                    notify(Event::Woke);
+                }
+            }
             Command::Quit => {
                 log::info!("device thread ends");
                 break;

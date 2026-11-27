@@ -153,3 +153,4 @@ writes below were approved one by one, then restored from the backup.
 | Fn+Esc | changes the state of the current host only (host 0 → `00 00 01 01`, hosts 1 and 2 stay `01`) |
 | 0x40A3 fn 1 | `00 00` (host 0, state 0) and `00 01` written and read back; the state survives a power cycle |
 | Radio latency | after a few idle seconds the first reply over Bolt took 620-870 ms (40 ms otherwise) although the keyboard was in use; Feder waits up to 2 s for keyboard requests and asks once more |
+| Waking in the window | the configuration window lists the sleeping keyboard and pings it every 3 s (root fn 1, 400 ms timeout). It noticed the keyboard answering again within one check and read it without reopening (2026-11-27). Whether these pings wake the keyboard was not tested. |

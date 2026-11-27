@@ -24,6 +24,8 @@ const LOW_PERCENT: u8 = 15;
 /// Wait after the last plug/unplug notification before reading devices
 /// again (one device brings several HID interfaces).
 const RELOAD_DELAY: Duration = Duration::from_millis(800);
+/// How often sleeping devices are asked whether they answer again.
+const WAKE_CHECK: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 struct State {
@@ -121,6 +123,7 @@ impl ButtonEditor {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static RELOAD: Timer = Timer::default();
+    static WAKE: Timer = Timer::default();
 }
 
 /// Starts the device thread and wires up the window.
@@ -367,6 +370,11 @@ fn on_event(app: &AppWindow, event: Event) {
             app.set_devices(model(items));
             app.set_loading(false);
             show_device(app, index);
+            watch_sleeping(app);
+        }
+        Event::Woke => {
+            WAKE.with(Timer::stop);
+            schedule_reload(app);
         }
         Event::Planned(None) => {
             app.set_busy(false);
@@ -411,6 +419,29 @@ fn on_event(app: &AppWindow, event: Event) {
     }
 }
 
+/// While a device sleeps, asks every few seconds whether it answers again.
+fn watch_sleeping(app: &AppWindow) {
+    let any = STATE.with(|s| s.borrow().devices.iter().any(|d| d.asleep));
+    WAKE.with(|timer| {
+        if !any {
+            timer.stop();
+            return;
+        }
+        let weak = app.as_weak();
+        timer.start(TimerMode::Repeated, WAKE_CHECK, move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_busy() || app.get_dialog_open() || app.get_loading() {
+                return;
+            }
+            STATE.with(|s| {
+                if let Some(tx) = &s.borrow().commands {
+                    let _ = tx.send(Command::CheckAwake);
+                }
+            });
+        });
+    });
+}
+
 fn show_message(app: &AppWindow, text: &str, tone: Tone) {
     app.set_message(text.into());
     app.set_message_kind(match tone {
@@ -453,6 +484,10 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_cards(model(cards(device)));
                 editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
             }
+            Err(_) if device.asleep => {
+                app.set_cards(model(Vec::new()));
+                show_message(app, view::asleep_text(device.kind), Tone::Info);
+            }
             Err(e) => {
                 app.set_cards(model(Vec::new()));
                 show_message(
@@ -464,8 +499,8 @@ fn show_device(app: &AppWindow, index: usize) {
                 );
             }
         }
-        app.set_can_restore(device.newest_backup.is_some());
-        app.set_can_restore_original(device.oldest_backup.is_some());
+        app.set_can_restore(device.newest_backup.is_some() && !device.asleep);
+        app.set_can_restore_original(device.oldest_backup.is_some() && !device.asleep);
         app.set_restore_label(
             device
                 .newest_backup
@@ -589,9 +624,10 @@ fn device_item(d: &DeviceView) -> DeviceItem {
         Connection::Virtual => "Simuliert",
     };
     let percent = d.battery.and_then(|b| b.percent).unwrap_or(0);
+    let state = if d.asleep { " · schläft" } else { "" };
     DeviceItem {
         name: d.name.as_str().into(),
-        detail: format!("{kind_label} · {connection}").into(),
+        detail: format!("{kind_label} · {connection}{state}").into(),
         kind: match d.kind {
             CoreKind::Mouse => DeviceKind::Mouse,
             CoreKind::Keyboard => DeviceKind::Keyboard,

@@ -38,6 +38,11 @@ All notable changes to Feder are documented here. The format follows
   original state. `feder-probe` reports both settings.
 - Feder never sends the command that moves a keyboard to another
   Easy-Switch channel.
+- The configuration window lists a known Logitech device behind a receiver
+  even while it is asleep or switched off ("schläft"), with a hint to wake
+  it. While the window is open it pings sleeping devices every 3 seconds and
+  reads them as soon as they answer, without reopening the window. Tested
+  with the MX Keys S over Bolt.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
   or the oldest backup (`%APPDATA%\Feder\backups`).
 - The window follows plugging and unplugging, cannot close during a write

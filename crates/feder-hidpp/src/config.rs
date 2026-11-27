@@ -23,6 +23,7 @@ use feder_core::{
 use crate::features::ONBOARD_PROFILES;
 use crate::onboard::{self, Layout, OnboardInfo, ProfileValues};
 use crate::probe::{self, DeviceReport, Options};
+use crate::session::Ping;
 use crate::settings::DpiInfo;
 use crate::{
     HidppError, HidppPolicy, INDEX_SELF, SWID_CONFIG, Session, is_hidpp, is_hidpp_collection,
@@ -33,6 +34,8 @@ pub(crate) type Shared = Arc<Mutex<Session<WriteGate<Box<dyn HidTransport>>>>>;
 /// Timeout for each report of a flash write (the end packet erases and
 /// programs the sector).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long the window waits for a sleeping device to answer its ping.
+const WAKE_TIMEOUT: Duration = Duration::from_millis(400);
 /// DPI step offered when the sensor has several ranges.
 const DEFAULT_DPI_STEP: u32 = 50;
 
@@ -82,7 +85,9 @@ pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
         );
         let shared: Shared = Arc::new(Mutex::new(session));
         for report in result.devices {
-            if let Some(keyboard) =
+            if let Some(sleeping) = SleepingDevice::new(&c.key, receiver, &report, shared.clone()) {
+                devices.push(Box::new(sleeping));
+            } else if let Some(keyboard) =
                 crate::keyboard::KeyboardConfig::new(&c.key, receiver, &report, shared.clone())
             {
                 devices.push(Box::new(keyboard));
@@ -92,6 +97,120 @@ pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
         }
     }
     devices
+}
+
+/// Name, kind and connection of a device from its probe report and the
+/// device database. `None` if neither knows its name.
+pub(crate) fn device_info(
+    key: &str,
+    receiver: bool,
+    report: &DeviceReport,
+    kind: DeviceKind,
+) -> Option<DeviceInfo> {
+    let def = report
+        .wpid
+        .and_then(db::find_wireless)
+        .or_else(|| report.db_id.and_then(db::by_id));
+    let name = def
+        .map(|d| d.name.to_owned())
+        .or_else(|| report.name.clone())?;
+    Some(DeviceInfo {
+        id: DeviceId::new(format!("hidpp:{key}:{:02X}", report.index)),
+        short_name: def.map_or_else(|| name.clone(), |d| d.short_name.to_owned()),
+        name,
+        kind: def.map_or(kind, |d| d.kind),
+        family: Family::HidPp,
+        connection: if receiver && report.index != INDEX_SELF {
+            Connection::Receiver
+        } else {
+            Connection::Usb
+        },
+        db_id: def.map(|d| d.id),
+    })
+}
+
+/// A known device behind a receiver that did not answer the ping (asleep,
+/// switched off or out of range). The window lists it so the user knows to
+/// wake it, and asks [`ConfigDevice::woke_up`] every few seconds.
+pub struct SleepingDevice {
+    info: DeviceInfo,
+    dev: u8,
+    session: Shared,
+}
+
+impl std::fmt::Debug for SleepingDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SleepingDevice")
+            .field("info", &self.info)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SleepingDevice {
+    /// `Some` for an offline device the database knows by its wireless ID.
+    pub(crate) fn new(
+        key: &str,
+        receiver: bool,
+        report: &DeviceReport,
+        session: Shared,
+    ) -> Option<Self> {
+        if report.ping != Some(Ping::Offline) || report.wpid.and_then(db::find_wireless).is_none() {
+            return None;
+        }
+        Some(SleepingDevice {
+            info: device_info(key, receiver, report, DeviceKind::Other)?,
+            dev: report.index,
+            session,
+        })
+    }
+}
+
+fn asleep_error() -> Error {
+    Error::Refused("the device is asleep".into())
+}
+
+impl ConfigDevice for SleepingDevice {
+    fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+
+    fn capabilities(&self) -> &[Capability] {
+        &[]
+    }
+
+    fn asleep(&self) -> bool {
+        true
+    }
+
+    fn woke_up(&mut self) -> bool {
+        let mut session = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        // A sleeping device does not answer at all; keep the window responsive.
+        let timeout = session.timeout();
+        session.set_timeout(WAKE_TIMEOUT);
+        let awake = matches!(session.ping(self.dev), Ok(Ping::V2 { .. }));
+        session.set_timeout(timeout);
+        awake
+    }
+
+    fn read_settings(&mut self) -> Result<DeviceSettings> {
+        Err(asleep_error())
+    }
+
+    fn backup(&mut self) -> Result<Backup> {
+        Err(asleep_error())
+    }
+
+    fn plan(&mut self, _wanted: &DeviceSettings) -> Result<WritePlan> {
+        Err(asleep_error())
+    }
+
+    fn plan_restore(&mut self, _backup: &Backup) -> Result<WritePlan> {
+        Err(asleep_error())
+    }
+
+    fn execute(&mut self, _plan: &WritePlan, _consent: &WriteConsent) -> Result<DeviceSettings> {
+        Err(asleep_error())
+    }
 }
 
 /// A Logitech mouse with an editable onboard profile.
@@ -125,31 +244,13 @@ impl HidppConfig {
         let dpi = report.dpi.clone()?;
         let rate = report.rate.clone()?;
         let feature = Session::<Box<dyn HidTransport>>::find(&report.features, ONBOARD_PROFILES)?;
-        let def = report
-            .wpid
-            .and_then(db::find_wireless)
-            .or_else(|| report.db_id.and_then(db::by_id));
-        let name = def
-            .map(|d| d.name.to_owned())
-            .or_else(|| report.name.clone())?;
+        let info = device_info(key, receiver, &report, DeviceKind::Mouse)?;
         let step = match dpi.ranges.as_slice() {
             [single] => u32::from(single.step.max(1)),
             _ => DEFAULT_DPI_STEP,
         };
         Some(HidppConfig {
-            info: DeviceInfo {
-                id: DeviceId::new(format!("hidpp:{key}:{:02X}", report.index)),
-                short_name: def.map_or_else(|| name.clone(), |d| d.short_name.to_owned()),
-                name,
-                kind: def.map_or(DeviceKind::Mouse, |d| d.kind),
-                family: Family::HidPp,
-                connection: if receiver && report.index != INDEX_SELF {
-                    Connection::Receiver
-                } else {
-                    Connection::Usb
-                },
-                db_id: def.map(|d| d.id),
-            },
+            info,
             capabilities: vec![
                 Capability::Dpi {
                     min: u32::from(dpi.min),
@@ -393,7 +494,80 @@ pub(crate) fn parse_hex(text: &str) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use feder_core::capture::{Capture, Replay};
+    use feder_core::guard::ReadOnly;
+
     use super::*;
+    use crate::{SWID_CONFIG, SWID_PROBE};
+
+    fn replay(text: &str) -> Replay {
+        Replay::new(&Capture::parse(text).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_sleeping_keyboard_is_listed_and_noticed_when_it_wakes() {
+        // The probe of the recorded sleeping MX Keys S finds it offline.
+        let path = format!(
+            "{}/../../fixtures/hidpp/mx-keys-s/bolt-c548-asleep.fcap",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let guarded = ReadOnly::new(replay(&text), Box::new(HidppPolicy::new(SWID_PROBE)));
+        let mut probe_session = Session::new(guarded, SWID_PROBE);
+        let result = probe::run_with(&mut probe_session, Options::default());
+        let report = &result.devices[0];
+        assert_eq!(report.ping, Some(Ping::Offline));
+
+        // Asleep at the first ping, awake at the second (the session's
+        // ping counter starts at 0x5B).
+        let script = "feder-capture 1\nvid = \"046D\"\npid = \"C548\"\ninterface = \"2\"\n\
+                      collections = \"FF00:0001/7/7/0 FF00:0002/20/20/0\"\n---\n\
+                      w  10 01 00 1C 00 00 5B\nto\n\
+                      w  10 01 00 1C 00 00 5C\nr  10 01 00 1C 04 05 5C\n";
+        let transport: Box<dyn HidTransport> = Box::new(replay(script));
+        let gate = WriteGate::new(transport, Box::new(HidppPolicy::new(SWID_CONFIG)));
+        let shared: Shared = Arc::new(Mutex::new(Session::new(gate, SWID_CONFIG)));
+        let mut sleeping = SleepingDevice::new("test", true, report, shared.clone()).unwrap();
+        assert_eq!(sleeping.info().name, "MX Keys S");
+        assert_eq!(sleeping.info().kind, DeviceKind::Keyboard);
+        assert!(sleeping.asleep());
+        assert!(sleeping.capabilities().is_empty());
+        assert!(sleeping.read_settings().is_err());
+        assert!(!sleeping.woke_up());
+        assert!(sleeping.woke_up());
+        // The ping did not change the session's timeout.
+        let timeout = shared.lock().unwrap().timeout();
+        assert_eq!(timeout, Duration::from_millis(800));
+    }
+
+    #[test]
+    fn awake_or_unknown_devices_are_not_listed_as_sleeping() {
+        let script = "feder-capture 1\nvid = \"046D\"\npid = \"C548\"\ninterface = \"2\"\n\
+                      collections = \"FF00:0001/7/7/0 FF00:0002/20/20/0\"\n---\n";
+        let transport: Box<dyn HidTransport> = Box::new(replay(script));
+        let gate = WriteGate::new(transport, Box::new(HidppPolicy::new(SWID_CONFIG)));
+        let shared: Shared = Arc::new(Mutex::new(Session::new(gate, SWID_CONFIG)));
+        let mut report = probe::DeviceReport {
+            index: 1,
+            wpid: Some(0xB378),
+            db_id: None,
+            ping: Some(Ping::V2 { major: 4, minor: 5 }),
+            name: None,
+            kind: None,
+            features: Vec::new(),
+            battery: None,
+            dpi: None,
+            rate: None,
+            profile_mode: None,
+            onboard: None,
+            keyboard: None,
+            errors: Vec::new(),
+        };
+        assert!(SleepingDevice::new("test", true, &report, shared.clone()).is_none());
+        report.ping = Some(Ping::Offline);
+        report.wpid = Some(0x1234);
+        assert!(SleepingDevice::new("test", true, &report, shared).is_none());
+    }
 
     #[test]
     fn only_verified_formats_are_written() {

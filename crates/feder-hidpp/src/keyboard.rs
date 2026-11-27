@@ -24,21 +24,18 @@
 use std::sync::MutexGuard;
 use std::time::Duration;
 
-use feder_core::db;
 use feder_core::guard::{WriteGate, hex};
 use feder_core::transport::HidTransport;
 use feder_core::write::{
     Backup, ConfigDevice, DeviceSettings, KeyBacklight, Storage, WriteConsent, WritePlan, WriteStep,
 };
-use feder_core::{
-    Battery, Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result,
-};
+use feder_core::{Battery, Capability, DeviceInfo, DeviceKind, Error, Result};
 
-use crate::config::{Shared, err, parse_hex};
+use crate::config::{Shared, device_info, err, parse_hex};
 use crate::features::{BACKLIGHT2, FN_INVERSION_WITH_DEFAULT};
 use crate::onboard::request;
 use crate::probe::DeviceReport;
-use crate::{HidppError, INDEX_SELF, SWID_CONFIG, Session};
+use crate::{HidppError, SWID_CONFIG, Session};
 
 /// Backlight mode: brightness from the ambient light sensor.
 pub const MODE_AUTOMATIC: u8 = 1;
@@ -307,27 +304,8 @@ impl KeyboardConfig {
         if capabilities.is_empty() {
             return None;
         }
-        let def = report
-            .wpid
-            .and_then(db::find_wireless)
-            .or_else(|| report.db_id.and_then(db::by_id));
-        let name = def
-            .map(|d| d.name.to_owned())
-            .or_else(|| report.name.clone())?;
         Some(KeyboardConfig {
-            info: DeviceInfo {
-                id: DeviceId::new(format!("hidpp:{key}:{:02X}", report.index)),
-                short_name: def.map_or_else(|| name.clone(), |d| d.short_name.to_owned()),
-                name,
-                kind: def.map_or(DeviceKind::Keyboard, |d| d.kind),
-                family: Family::HidPp,
-                connection: if receiver && report.index != INDEX_SELF {
-                    Connection::Receiver
-                } else {
-                    Connection::Usb
-                },
-                db_id: def.map(|d| d.id),
-            },
+            info: device_info(key, receiver, report, DeviceKind::Keyboard)?,
             capabilities,
             battery: report.battery,
             dev: report.index,

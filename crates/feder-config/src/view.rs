@@ -8,6 +8,21 @@ use feder_core::{Capability, DeviceInfo, DeviceKind, DeviceSettings, LightZone};
 use crate::buttons;
 use crate::worker::{PlanText, Tone};
 
+/// Hint for a device that is asleep or switched off.
+pub fn asleep_text(kind: DeviceKind) -> &'static str {
+    match kind {
+        DeviceKind::Keyboard => {
+            "Die Tastatur schläft oder ist ausgeschaltet. Drück eine Taste – Feder liest sie dann von selbst."
+        }
+        DeviceKind::Mouse => {
+            "Die Maus schläft oder ist ausgeschaltet. Beweg sie kurz – Feder liest sie dann von selbst."
+        }
+        _ => {
+            "Das Gerät schläft oder ist ausgeschaltet. Weck es kurz auf – Feder liest es dann von selbst."
+        }
+    }
+}
+
 /// Keyboard backlight choices; the index is the edit mode.
 pub const BACKLIGHT_MODES: [&str; 3] = ["Aus", "Automatisch", "Feste Stufe"];
 

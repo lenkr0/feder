@@ -424,6 +424,16 @@ pub trait ConfigDevice: Send + fmt::Debug {
     fn battery(&mut self) -> Option<Battery> {
         None
     }
+    /// `true` for a known device that is asleep or switched off. The window
+    /// lists it without settings until [`ConfigDevice::woke_up`] says it
+    /// answers again.
+    fn asleep(&self) -> bool {
+        false
+    }
+    /// For a sleeping device: `true` once it answers again.
+    fn woke_up(&mut self) -> bool {
+        false
+    }
     fn read_settings(&mut self) -> Result<DeviceSettings>;
     /// Everything needed to restore the current state exactly.
     fn backup(&mut self) -> Result<Backup>;
