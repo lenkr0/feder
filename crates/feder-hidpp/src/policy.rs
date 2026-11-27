@@ -169,7 +169,8 @@ fn sensitive_range(
             0x20..=0x2F => Some((12.min(len)..len, "unknown pairing bytes")),
             0x03 => Some((5..9.min(len), "receiver serial")),
             0x30..=0x3F => Some((5..9.min(len), "device serial")),
-            0x50..=0x5F => Some((8..12.min(len), "unit ID")),
+            // Bolt pairing: kind and WPID stay; unit ID and unknown bytes go.
+            0x50..=0x5F => Some((8.min(len)..len, "unit ID")),
             _ => None,
         };
     }

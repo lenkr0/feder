@@ -31,6 +31,7 @@ USAGE:
     feder-probe capture [DEVICE] [-o F]  Record a read-only capture (.fcap)
     feder-probe report [DEVICE] [-o F]   Capture plus a Markdown report for GitHub issues
     feder-probe replay FILE              Run the probe against a capture (no hardware)
+    feder-probe listen [SECONDS]         Show HID++ notifications without sending anything
     feder-probe redact FILE              Remove unique IDs from an existing capture
     feder-probe watch                    Show devices being plugged in or removed
 
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
         Some("capture") => capture(&args[1..], false),
         Some("report") => capture(&args[1..], true),
         Some("replay") => replay(&args[1..]),
+        Some("listen") => listen(&args[1..]),
         Some("redact") => redact(&args[1..]),
         Some("watch") => watch(),
         Some("-h" | "--help" | "help") | None => {
@@ -300,6 +302,68 @@ fn replay(args: &[String]) -> Result<(), String> {
     println!("{}", report::summary(&info, &result));
     let left = session.into_inner().remaining();
     println!("Replay finished, {left} recorded events left unused.");
+    Ok(())
+}
+
+/// Listens on all HID++ interfaces and prints notifications. Feature tables
+/// are read first (read-only) so that events can be named.
+fn listen(args: &[String]) -> Result<(), String> {
+    let seconds: u64 = args
+        .first()
+        .map_or(Ok(60), |s| s.parse())
+        .map_err(|_| "SECONDS must be a number")?;
+    let devices: Vec<HidDevice> = hid::enumerate()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|d| feder_hidpp::is_hidpp(&d.info))
+        .collect();
+    if devices.is_empty() {
+        return Err("no HID++ interface found".into());
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    let mut threads = Vec::new();
+    for device in devices {
+        let label = format!("{:04X}:{:04X}", device.info.vid, device.info.pid);
+        threads.push(std::thread::spawn(move || {
+            let transport = match device.open(OpenMode::ReadWrite, feder_hidpp::is_hidpp_collection)
+            {
+                Ok(t) => t,
+                Err(e) => return eprintln!("{label}: {e}"),
+            };
+            let guarded = ReadOnly::new(transport, Box::new(HidppPolicy::new(SWID_PROBE)));
+            let mut session = Session::new(guarded, SWID_PROBE);
+            let result = probe::run_with(&mut session, probe::Options { settings: false });
+            let tables: Vec<(u8, Vec<feder_hidpp::FeatureEntry>)> = result
+                .devices
+                .iter()
+                .map(|d| (d.index, d.features.clone()))
+                .collect();
+            println!("{label}: listening ({} devices known)", tables.len());
+            let mut buf = [0u8; 64];
+            loop {
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                match session.transport().read_input(&mut buf, left) {
+                    Ok(Some(n)) => println!(
+                        "{}  {label}  {}  {}",
+                        utc_timestamp(SystemTime::now()),
+                        feder_core::guard::hex(&buf[..n]),
+                        report::describe_event(&buf[..n], &tables)
+                    ),
+                    Ok(None) => {}
+                    Err(e) => {
+                        println!("{label}: {e}");
+                        break;
+                    }
+                }
+            }
+        }));
+    }
+    for t in threads {
+        let _ = t.join();
+    }
     Ok(())
 }
 

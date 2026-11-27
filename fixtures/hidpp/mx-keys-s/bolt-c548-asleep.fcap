@@ -1,0 +1,30 @@
+feder-capture 1
+vid = "046D"
+pid = "C548"
+version = "0503"
+interface = "2"
+product = "USB Receiver"
+collections = "FF00:0001/7/7/0 FF00:0002/20/20/0"
+tool = "feder-probe 0.1.0"
+recorded = "2026-11-27T14:05:24Z"
+receiver = "Logi Bolt Receiver"
+devices = "MX Keys S@01"
+---
+w  10 FF 81 00 00 00 00
+r  10 FF 81 00 00 01 00
+w  10 FF 81 02 00 00 00
+r  10 FF 81 02 00 01 00
+w  10 FF 83 B5 51 00 00
+r  11 FF 83 B5 51 01 78 B3 ** ** ** ** ** ** ** ** ** ** ** **  # redacted: unit ID
+w  10 FF 83 B5 52 00 00
+r  10 FF 8F 83 B5 08 00
+w  10 FF 83 B5 53 00 00
+r  10 FF 8F 83 B5 08 00
+w  10 FF 83 B5 54 00 00
+r  10 FF 8F 83 B5 08 00
+w  10 FF 83 B5 55 00 00
+r  10 FF 8F 83 B5 08 00
+w  10 FF 83 B5 56 00 00
+r  10 FF 8F 83 B5 08 00
+w  10 01 00 19 00 00 5B
+to

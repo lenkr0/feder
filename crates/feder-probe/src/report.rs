@@ -121,6 +121,9 @@ pub fn summary(info: &HidInfo, result: &ProbeResult) -> String {
         if let Some(b) = &d.battery {
             let _ = writeln!(s, "    Battery: {}", battery_text(b));
         }
+        for line in settings_lines(d) {
+            let _ = writeln!(s, "    {line}");
+        }
         if !d.features.is_empty() {
             let _ = writeln!(s, "    Features ({}):", d.features.len());
             for f in &d.features {
@@ -139,6 +142,65 @@ pub fn summary(info: &HidInfo, result: &ProbeResult) -> String {
         }
     }
     s
+}
+
+/// Names a HID++ notification for `feder-probe listen`.
+pub fn describe_event(r: &[u8], tables: &[(u8, Vec<feder_hidpp::FeatureEntry>)]) -> String {
+    if r.len() < 7 {
+        return String::new();
+    }
+    let (index, b2, b3) = (r[1], r[2], r[3]);
+    match b2 {
+        0x41 => format!(
+            "connection: slot {index}, WPID {:02X}{:02X}, link {}",
+            r[6],
+            r[5],
+            if r[4] & 0x40 != 0 { "down" } else { "up" }
+        ),
+        0x40 => format!("device {index} disconnected/unpaired"),
+        f if f < 0x80 => {
+            let feature = tables
+                .iter()
+                .find(|(i, _)| *i == index)
+                .and_then(|(_, t)| t.iter().find(|e| e.index == f))
+                .map(|e| feature_label(e.id, e.flags))
+                .unwrap_or_else(|| format!("feature index {f}"));
+            format!("event {} of {feature} (device {index})", b3 >> 4)
+        }
+        _ => String::new(),
+    }
+}
+
+/// DPI, report rate and profile mode as text lines.
+fn settings_lines(d: &DeviceReport) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(dpi) = &d.dpi {
+        let mut parts: Vec<String> = dpi
+            .ranges
+            .iter()
+            .map(|r| format!("{}-{}/{}", r.from, r.to, r.step))
+            .collect();
+        parts.extend(dpi.values.iter().map(u16::to_string));
+        let range = format!("{}-{}: {}", dpi.min, dpi.max, parts.join(", "));
+        let default = dpi
+            .default
+            .map(|d| format!(", default {d}"))
+            .unwrap_or_default();
+        lines.push(format!("DPI: {} (supported {range}{default})", dpi.current));
+    }
+    if let Some(rate) = &d.rate {
+        let current = rate
+            .current_hz
+            .map_or_else(|| "?".to_owned(), |hz| format!("{hz} Hz"));
+        lines.push(format!(
+            "Report rate: {current} (supported {:?} Hz)",
+            rate.supported_hz
+        ));
+    }
+    if let Some(mode) = d.profile_mode {
+        lines.push(format!("Profile mode: {mode:?}"));
+    }
+    lines
 }
 
 /// Device type of HID++ feature 0x0005.
@@ -195,6 +257,9 @@ pub fn markdown(info: &HidInfo, result: &ProbeResult, capture: &Capture) -> Stri
         }
         if let Some(b) = &d.battery {
             let _ = writeln!(s, "- Battery: {}", battery_text(b));
+        }
+        for line in settings_lines(d) {
+            let _ = writeln!(s, "- {line}");
         }
         for e in &d.errors {
             let _ = writeln!(s, "- Error: {e}");

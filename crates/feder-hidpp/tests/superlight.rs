@@ -4,7 +4,7 @@
 use feder_core::capture::{Capture, Replay};
 use feder_core::guard::ReadOnly;
 use feder_core::{Battery, ChargeState};
-use feder_hidpp::probe::{self, ProbeResult};
+use feder_hidpp::probe::{self, Options, ProbeResult};
 use feder_hidpp::{HidppPolicy, Ping, SWID_PROBE, Session};
 
 fn load(name: &str) -> Capture {
@@ -22,7 +22,8 @@ fn probe_fixture(name: &str) -> (ProbeResult, usize) {
     let replay = Replay::new(&load(name)).unwrap();
     let guarded = ReadOnly::new(replay, Box::new(HidppPolicy::new(SWID_PROBE)));
     let mut session = Session::new(guarded, SWID_PROBE);
-    let result = probe::run(&mut session);
+    // Recorded before the probe read DPI and report rate.
+    let result = probe::run_with(&mut session, Options { settings: false });
     let left = session.into_inner().into_inner().remaining();
     (result, left)
 }

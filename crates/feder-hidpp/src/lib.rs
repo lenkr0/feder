@@ -9,6 +9,7 @@
 //! - [`HidppPolicy`] tells the read-only guard which requests only read.
 //! - [`probe`] runs the standard read-only inspection used by `feder-probe`.
 
+pub mod backend;
 pub mod battery;
 mod error;
 pub mod features;
@@ -16,6 +17,7 @@ mod policy;
 pub mod probe;
 pub mod receiver;
 mod session;
+pub mod settings;
 
 pub use error::HidppError;
 pub use policy::{HidppPolicy, redact_capture};

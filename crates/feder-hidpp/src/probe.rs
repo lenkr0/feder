@@ -8,6 +8,7 @@ use feder_core::transport::HidTransport;
 use crate::features::{BATTERY_STATUS, BATTERY_VOLTAGE, UNIFIED_BATTERY};
 use crate::receiver::{self, Pairing};
 use crate::session::FeatureEntry;
+use crate::settings::{self, DpiInfo, ProfileMode, RateInfo};
 use crate::{HidppError, INDEX_SELF, Ping, Session, battery};
 
 /// Everything the probe found.
@@ -38,6 +39,9 @@ pub struct DeviceReport {
     pub kind: Option<u8>,
     pub features: Vec<FeatureEntry>,
     pub battery: Option<Battery>,
+    pub dpi: Option<DpiInfo>,
+    pub rate: Option<RateInfo>,
+    pub profile_mode: Option<ProfileMode>,
     pub errors: Vec<String>,
 }
 
@@ -52,6 +56,9 @@ impl DeviceReport {
             kind: None,
             features: Vec::new(),
             battery: None,
+            dpi: None,
+            rate: None,
+            profile_mode: None,
             errors: Vec::new(),
         }
     }
@@ -62,7 +69,26 @@ impl DeviceReport {
 /// A known receiver (device database) is asked for its paired devices;
 /// everything else is treated as a directly connected device (USB cable,
 /// Bluetooth) at index 0xFF.
+/// What the probe reads besides identity and battery.
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// Also read DPI, report rate and profile mode.
+    pub settings: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { settings: true }
+    }
+}
+
+/// Runs the read-only inspection with default options.
 pub fn run<T: HidTransport>(session: &mut Session<T>) -> ProbeResult {
+    run_with(session, Options::default())
+}
+
+/// Runs the read-only inspection.
+pub fn run_with<T: HidTransport>(session: &mut Session<T>, options: Options) -> ProbeResult {
     let info = session.transport().info().clone();
     let mut result = ProbeResult::default();
 
@@ -73,7 +99,7 @@ pub fn run<T: HidTransport>(session: &mut Session<T>) -> ProbeResult {
         {
             device.db_id = Some(d.id);
         }
-        inspect(session, &mut device);
+        inspect(session, &mut device, options);
         result.devices.push(device);
         return result;
     };
@@ -94,7 +120,7 @@ pub fn run<T: HidTransport>(session: &mut Session<T>) -> ProbeResult {
     }
     for pairing in &report.pairings {
         let mut device = DeviceReport::new(pairing.slot, Some(pairing.wpid));
-        inspect(session, &mut device);
+        inspect(session, &mut device, options);
         result.devices.push(device);
     }
     result.receiver = Some(report);
@@ -102,7 +128,7 @@ pub fn run<T: HidTransport>(session: &mut Session<T>) -> ProbeResult {
 }
 
 /// Ping, feature table, name and battery of one device.
-fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport) {
+fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport, options: Options) {
     let index = device.index;
     let note = |device: &mut DeviceReport, what: &str, e: HidppError| {
         device.errors.push(format!("{what}: {e}"));
@@ -147,5 +173,23 @@ fn inspect<T: HidTransport>(session: &mut Session<T>, device: &mut DeviceReport)
     match read {
         Ok(b) => device.battery = b,
         Err(e) => note(device, "battery", e),
+    }
+    if !options.settings {
+        return;
+    }
+    match settings::read_dpi(session, index, &table) {
+        Some(Ok(dpi)) => device.dpi = Some(dpi),
+        Some(Err(e)) => note(device, "DPI", e),
+        None => {}
+    }
+    match settings::read_rate(session, index, &table) {
+        Some(Ok(rate)) => device.rate = Some(rate),
+        Some(Err(e)) => note(device, "report rate", e),
+        None => {}
+    }
+    match settings::read_profile_mode(session, index, &table) {
+        Some(Ok(mode)) => device.profile_mode = Some(mode),
+        Some(Err(e)) => note(device, "profile mode", e),
+        None => {}
     }
 }
