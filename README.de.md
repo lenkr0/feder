@@ -43,9 +43,9 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 | Logitech PRO X SUPERLIGHT 2 | ja | DPI, Abfragerate | Akku im Tray funktioniert; Einstellungen in Phase 6 |
 | Logitech MX Keys S | ja | Beleuchtung, Fn-Sperre | Akku im Tray funktioniert (Bolt); Einstellungen in Phase 8 |
 | Andere Logitech-Geräte (LIGHTSPEED, Bolt, Unifying) | ja, wenn sie ihren Akku melden | - | sollte funktionieren, ungetestet |
-| Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | geplant (Phasen 5–7) |
-| Razer Naga X | – (Kabel) | DPI, Abfragerate, Beleuchtung, 12 Seitentasten | geplant (Phasen 5–7) |
-| Razer DeathAdder Essential (inkl. 2021) | – (Kabel) | DPI, Abfragerate, Beleuchtung | geplant (Phasen 5–6) |
+| Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | Akku im Tray; Einstellungen mit `feder-probe` lesbar |
+| Razer Naga X | – (Kabel) | DPI, Abfragerate, Beleuchtung, 12 Seitentasten | Einstellungen mit `feder-probe` lesbar |
+| Razer DeathAdder Essential (inkl. 2021) | – (Kabel) | DPI, Abfragerate, Beleuchtung | Modell 2021: Einstellungen mit `feder-probe` lesbar |
 | MCHOSE GX87 (VIA) | in Prüfung | Tastenbelegung, Beleuchtung | geplant (Phasen 8, 10) |
 | Sennheiser MOMENTUM 4 | ja | Geräuschunterdrückung | Akku im Tray funktioniert; Einstellungen in Phase 9 |
 | EarFun Free Pro 3 | ja | EQ, Gesten, Akku links/rechts/Case | Akku im Tray funktioniert; Einstellungen in Phase 9 |

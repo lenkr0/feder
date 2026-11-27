@@ -1,6 +1,6 @@
 # Razer mice (HID feature reports).
 #
-# Sources and confidence: docs/research/razer.md
+# Research: docs/research/razer.md. Verified on hardware: docs/protocols/razer.md.
 # `razer`: transaction ID and delay in ms between SET and the first GET.
 
 [[device]]
@@ -10,12 +10,12 @@ short_name = "Naga V2 HyperSpeed"
 vendor = "Razer"
 kind = "mouse"
 family = "razer"
-status = "research"
+status = "verified"
 match = [{ usb = "1532:00B4", interface = 0 }, { bt = "068E:00B5" }]
 expect = ["battery", "dpi", "polling_rate", "button_remap", "onboard_profiles"]
 quirks = ["battery_scale_255", "no_charging_state", "status_4_means_asleep", "bluetooth_battery_only"]
 razer = { txid = 0x1F, delay_ms = 35 }
-notes = "AA battery. Configuration only through the HyperSpeed dongle. Feature report on MI_00 (mouse collection)."
+notes = "AA battery, no charging state. Configuration only through the HyperSpeed dongle. Feature report on MI_00 (mouse collection). Low-battery threshold reads 0xFF (not set)."
 
 [[device]]
 id = "razer-naga-x"
@@ -24,11 +24,11 @@ short_name = "Naga X"
 vendor = "Razer"
 kind = "mouse"
 family = "razer"
-status = "research"
+status = "verified"
 match = [{ usb = "1532:0096" }]
 expect = ["dpi", "polling_rate", "lighting", "button_remap"]
 razer = { txid = 0x1F, delay_ms = 2 }
-notes = "Feature report on MI_03 (consumer collection), as in OpenRazer."
+notes = "Feature report on MI_03 (consumer collection 000C:0001). DPI stages answer with txid 0x1F."
 
 [[device]]
 id = "razer-deathadder-essential"
@@ -50,7 +50,8 @@ short_name = "DeathAdder Essential"
 vendor = "Razer"
 kind = "mouse"
 family = "razer"
-status = "research"
+status = "verified"
 match = [{ usb = "1532:0098" }]
 expect = ["dpi", "polling_rate", "lighting"]
 razer = { txid = 0xFF, delay_ms = 2 }
+notes = "Product string is the same as the 006E. Feature report on MI_00 (mouse collection). Answers DPI stages (5 stages)."

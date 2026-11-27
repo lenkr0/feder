@@ -57,3 +57,13 @@ All notable changes to Feder are documented here. The format follows
 - Release workflow: tag `v*` builds, packages (ZIP with all three programs,
   SHA256 checksums) and publishes a GitHub release with notes from this file.
 - Fixtures: PRO X SUPERLIGHT 2 (C54D) and MX Keys S (Bolt C548).
+- `feder-razer`: Razer feature reports (checksum, transaction IDs, status
+  codes, retries while busy) behind a read-only policy; firmware, device mode,
+  battery, sleep timer, DPI, DPI stages and polling rate.
+- Razer Naga V2 HyperSpeed in the tray: battery read through the HyperSpeed
+  dongle every 5 minutes (every 2 minutes until a first level is known); a
+  sleeping mouse keeps its last level, shown faded. Wired Razer mice are
+  recognised but get no tray icon.
+- `feder-probe` reads Razer mice (`list`, `capture`, `report`, `replay`).
+- Fixtures: Naga V2 HyperSpeed (dongle), Naga X and DeathAdder Essential
+  (2021) (`docs/protocols/razer.md`).
