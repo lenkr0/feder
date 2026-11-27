@@ -15,7 +15,7 @@ feder-core = { path = "crates/feder-core" }
 feder-win = { path = "crates/feder-win" }
 log = "0.4.35"
 serde = { version = "1.0.229", features = ["derive"] }
-toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "display", "serde"] }
 # Pinned on purpose: windows-rs is migrating to 0.100 (see docs/PLAN.md, risk 11).
 windows-sys = "=0.61.2"
 

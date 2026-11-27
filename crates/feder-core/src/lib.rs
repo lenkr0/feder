@@ -6,7 +6,8 @@
 //! - the embedded device database ([`db`]),
 //! - transport traits for HID and byte streams ([`transport`]),
 //! - a [`mock`] backend for demos and tests,
-//! - settings and a small file logger.
+//! - settings and a small file logger,
+//! - the [`write`] path: plan, consent, backup, write, read back.
 //!
 //! Nothing in this crate talks to Windows; platform code lives in `feder-win`.
 
@@ -23,6 +24,7 @@ pub mod mock;
 pub mod registry;
 pub mod settings;
 pub mod transport;
+pub mod write;
 
 pub use battery::{Battery, ChargeState};
 pub use capability::{Capability, CapabilityKind, NoiseMode};
@@ -32,3 +34,6 @@ pub use device::{
 pub use error::{Error, Result};
 pub use registry::{DeviceView, Registry, RegistryEvent};
 pub use settings::{Language, Settings};
+pub use write::{
+    Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
+};
