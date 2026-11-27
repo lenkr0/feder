@@ -6,6 +6,7 @@
 //! platform-independent and testable with recorded captures.
 
 pub mod autostart;
+pub mod bt;
 pub mod hid;
 pub mod paths;
 pub mod registry;

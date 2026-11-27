@@ -16,6 +16,7 @@ log.workspace = true
 workspace = true
 features = [
     "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_DeviceQuery",
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Devices_Properties",
     "Win32_Foundation",
