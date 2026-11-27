@@ -94,8 +94,8 @@ Flags: 0x80 obsolete, 0x40 hidden, 0x20 internal.
 | 0x8060 | fn 0x00 → bitmask (bit n = n+1 ms); fn 0x10 → ms; fn 0x20(ms) set |
 | 0x8061 | fn 0x00(conn type) → caps; fn 0x10 → rate mask `[1]` (bit0 125 Hz … bit6 8 kHz); fn 0x20 → index; fn 0x30(index) set; event 0 |
 | 0x8100 | fn 0x00 info; 0x10 set mode (1 onboard, 2 host); 0x20 get mode; 0x30/0x40 set/get profile; 0x50 read sector (16 bytes); 0x60/0x70/0x80 write start/data/end; 0xB0/0xC0 get/set DPI index |
-| 0x1982 v3 (MX Keys S) | **little-endian.** fn 0x00 → enabled, options (mode bits), supported modes, effects, level, durations (5 s units); fn 0x10 set; fn 0x20 → level count (mode field width disputed: I) |
-| 0x40A3 (MX Keys S) | fn 0x00(host) → host, state, default, caps; fn 0x10(host, state) set; unsolicited report on Fn+Esc. Host index from 0x1815 fn 0x00 `[3]`; MX Keys S mishandles 0xFF as current host |
+| 0x1982 v3 (MX Keys S) | **little-endian.** fn 0x00 → enabled, options (mode bits), supported modes, effects, level, durations (5 s units); fn 0x10 set; fn 0x20 → level count (mode field width disputed: I). **Confirmed on the MX Keys S, see `docs/protocols/hidpp.md`.** |
+| 0x40A3 (MX Keys S) | fn 0x00(host) → host, state, default, caps; fn 0x10(host, state) set; unsolicited report on Fn+Esc. Host index from 0x1815 fn 0x00 `[3]`; MX Keys S mishandles 0xFF as current host. **Read and write confirmed on the MX Keys S (explicit host index), see `docs/protocols/hidpp.md`.** |
 | 0x1D4B | event 0 on (re)connect: `[1]=1` reconfigure, `[2]=1` power switch |
 
 ### Onboard vs host mode (I/U — key design risk)

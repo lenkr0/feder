@@ -133,3 +133,23 @@ All writes were approved one by one and restored afterwards.
 So on this firmware byte 1 holds the wireless rate; byte 0 is presumably the cable rate (not
 tested with a cable). fn 3 makes the mouse apply a rewritten profile at once. Both tests were
 undone with the backup image; the sector was byte for byte the factory profile again.
+
+## MX Keys S: backlight and F keys (2026-11-27)
+
+Captures (read-only): `fixtures/hidpp/mx-keys-s/bolt-c548-keyboard.fcap` (factory state) and
+`bolt-c548-keyboard-fn-esc.fcap` (after the user pressed Fn+Esc and the backlight-up key). The
+writes below were approved one by one, then restored from the backup.
+
+| Fact | Detail |
+|---|---|
+| Current host | 0x1814 fn 0 `03 00` (3 hosts, current 0); 0x1815 fn 0 `13 08 03 00` (`[2]` hosts, `[3]` current). The Bolt receiver was channel 1 = host 0. |
+| 0x1982 fn 0 | `01 0D 3D 03 00 02 03 00 06 00 3C 00` = enabled, options, supported, effects (u16 LE), level, three durations (u16 LE, units of 5 s): 15 s hands away, 30 s hands near, 300 s on USB power |
+| Mode | options bits 3-4: `0D` = mode 1 (automatic, light sensor), `1D` = mode 3 (fixed level); bits 0 and 2 stay set. Supported `3D`: 0x08/0x10/0x20 = modes 1/2/3 |
+| Backlight-up key | in automatic mode it changes only the level (2 → 5), not the mode |
+| 0x1982 fn 2 and event 0 | `08 02 02 00 …`: `[0]` 8 levels, `[1]` current level, `[2]` unknown. Event 0 has the same layout and arrives several times per second while hands are near the keys. |
+| 0x1982 fn 1 | `01 1D FF 07 03 00 06 00 3C 00` (enabled, options, effect 0xFF = keep, level, durations) set fixed level 8 of 8; read back unchanged, also **after a power cycle** |
+| Back to automatic | `01 0D FF 03 …`: fn 0 reports level 0 right after the write, then the keyboard picks the level itself (2) |
+| 0x40A3 fn 0 (host) | `00 01 01 01` = host, state, default state, capabilities. State 1 is the factory setting (special functions on F1-F12 without Fn). |
+| Fn+Esc | changes the state of the current host only (host 0 → `00 00 01 01`, hosts 1 and 2 stay `01`) |
+| 0x40A3 fn 1 | `00 00` (host 0, state 0) and `00 01` written and read back; the state survives a power cycle |
+| Radio latency | after a few idle seconds the first reply over Bolt took 620-870 ms (40 ms otherwise) although the keyboard was in use; Feder waits up to 2 s for keyboard requests and asks once more |
