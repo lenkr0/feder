@@ -984,6 +984,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "feder-bt"
+version = "0.1.0"
+dependencies = [
+ "feder-core",
+ "feder-win",
+ "log",
+]
+
+[[package]]
 name = "feder-config"
 version = "0.1.0"
 dependencies = [
@@ -1025,6 +1034,7 @@ dependencies = [
 name = "feder-tray"
 version = "0.1.0"
 dependencies = [
+ "feder-bt",
  "feder-core",
  "feder-win",
  "log",

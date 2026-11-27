@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use crate::{BackendEvent, Battery, Capability, Device, DeviceBackend, DeviceId, DeviceInfo};
+use crate::{
+    BackendEvent, Battery, Capability, Device, DeviceBackend, DeviceId, DeviceInfo, Family,
+};
 
 /// A change the UI should react to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +99,22 @@ impl Registry {
         out
     }
 
+    /// Re-reads the battery of every device of `family` right now, e.g. after
+    /// Windows reported a change. Restarts their poll intervals.
+    pub fn refresh(&mut self, family: Family, now: Instant) -> Vec<RegistryEvent> {
+        let mut out = Vec::new();
+        for (id, entry) in &mut self.devices {
+            if entry.device.info().family != family {
+                continue;
+            }
+            if refresh(entry) {
+                out.push(RegistryEvent::BatteryChanged(id.clone()));
+            }
+            entry.next_poll = entry.device.poll_interval().map(|iv| now + iv);
+        }
+        out
+    }
+
     /// The earliest moment at which [`Registry::tick`] has work to do.
     pub fn next_deadline(&self) -> Option<Instant> {
         let ticks = self.backends.iter().filter_map(|s| s.next_tick);
@@ -134,7 +152,7 @@ impl Registry {
                         next_poll,
                     };
                     refresh(&mut entry);
-                    log::info!("device added: {id}");
+                    log::info!("device added: {id} ({})", entry.device.info().name);
                     self.devices.insert(id.clone(), entry);
                     out.push(RegistryEvent::Added(id));
                 }
@@ -168,6 +186,15 @@ fn refresh(entry: &mut Entry) -> bool {
         }
     };
     let changed = new != entry.battery;
+    if changed && let Some(b) = new {
+        log::info!(
+            "battery of {}: {:?} %, {:?}{}",
+            entry.device.info().id,
+            b.percent,
+            b.charge,
+            if b.stale { ", stale" } else { "" }
+        );
+    }
     entry.battery = new;
     changed
 }
