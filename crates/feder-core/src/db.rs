@@ -52,11 +52,26 @@ pub struct DeviceDef {
     /// discovery (HID++, VIA) this is an expectation used by tests and docs.
     pub expect: &'static [CapabilityKind],
     pub quirks: &'static [&'static str],
+    /// Protocol parameters of Razer devices.
+    pub razer: Option<RazerParams>,
+}
+
+/// Razer protocol parameters of one device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RazerParams {
+    /// Transaction ID the device answers to.
+    pub txid: u8,
+    /// Wait between sending a request and reading the reply (receivers need longer).
+    pub delay_ms: u8,
 }
 
 impl DeviceDef {
     pub fn has_quirk(&self, quirk: &str) -> bool {
         self.quirks.contains(&quirk)
+    }
+
+    pub fn has(&self, capability: CapabilityKind) -> bool {
+        self.expect.contains(&capability)
     }
 }
 

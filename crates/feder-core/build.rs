@@ -82,6 +82,15 @@ struct RawDevice {
     #[serde(default)]
     #[allow(dead_code)]
     notes: Option<String>,
+    /// Razer protocol parameters.
+    razer: Option<RawRazer>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRazer {
+    txid: u8,
+    delay_ms: u8,
 }
 
 #[derive(Deserialize)]
@@ -199,11 +208,25 @@ fn generate(
         }
 
         let quirks: Vec<String> = d.quirks.iter().map(|q| format!("{q:?}")).collect();
+        if d.razer.is_some() != (d.family == "razer") {
+            errors.push(format!(
+                "{ctx}: `razer` parameters are required for and only allowed on family razer"
+            ));
+        }
+        let razer = d.razer.as_ref().map_or_else(
+            || "None".to_owned(),
+            |r| {
+                format!(
+                    "Some(RazerParams {{ txid: {:#04X}, delay_ms: {} }})",
+                    r.txid, r.delay_ms
+                )
+            },
+        );
         let _ = writeln!(
             code,
             "    DeviceDef {{ id: {:?}, name: {:?}, short_name: {:?}, vendor: {:?}, \
              kind: DeviceKind::{kind}, family: Family::{family}, status: Status::{status}, \
-             matches: &[{}], expect: &[{}], quirks: &[{}] }},",
+             matches: &[{}], expect: &[{}], quirks: &[{}], razer: {razer} }},",
             d.id,
             d.name,
             short,
