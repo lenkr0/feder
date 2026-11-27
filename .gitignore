@@ -1,4 +1,5 @@
 /target/
+/dist/
 *.pdb
 *.fcap.tmp
 .claude/settings.local.json
