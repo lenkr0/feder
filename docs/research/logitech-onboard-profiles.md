@@ -27,9 +27,11 @@ Confidence: **V** = verified in source code, or in a raw device log/dump that a 
 There is no public Logitech specification for 0x8100. The lekensteyn.nl mirror of the HID++ PDFs
 has no x8100 document (checked 2026-11-27).
 
-> **Verified on our SUPERLIGHT 1 (2026-11-27):** fn 0, the directory format, the format-4
-> layout, the CRC and the write sequence; see `docs/protocols/hidpp.md`. The SUPERLIGHT 2
-> (format 6/7) is still unverified.
+> **Verified on our mice (2026-11-27):** fn 0, the directory format, the format-4 layout
+> (SUPERLIGHT), the format-7 layout (SUPERLIGHT 2), the CRC and the write sequence; see
+> `docs/protocols/hidpp.md`. **Correction:** on our SUPERLIGHT 2 (format 7) byte 1, not
+> byte 0, is the wireless report rate; writing byte 0 left the LIGHTSPEED rate unchanged.
+> The dissenting source (M) was right for this firmware.
 
 ## 1. What the two mice report
 

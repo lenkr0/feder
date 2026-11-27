@@ -108,3 +108,28 @@ The writes below were made with `feder-config` after the user approved each one.
 - The live report rate (0x8060) was **500 Hz** after switching the mouse off and on, so the value lives in flash.
 - Restoring the backup image brought both the directory and the profile back **byte for byte** (CRC `BD F5`).
 - The directory was never written; its CRC stayed `40 37`.
+
+## Onboard profiles of the PRO X SUPERLIGHT 2 (2026-11-27)
+
+Capture (read-only): `fixtures/hidpp/pro-x-superlight-2/receiver-c54d-onboard.fcap`.
+All writes were approved one by one and restored afterwards.
+
+| Fact | Detail |
+|---|---|
+| 0x8100 (index 0x0D) fn 0 | `01 07 01 05 01 05 10 00 FF 0A 04`: **format 7**, 5 user profiles, 1 ROM profile, 16 sectors of 255 bytes |
+| Directory | the same as on the SUPERLIGHT: `0001:01FF 0002:00FF … 0005:00FF`, CRC `40 37` |
+| Active profile | sector 0x0001; it held the unchanged factory profile (CRC `84 DB`) |
+| Bytes 0-3 | `03 03 00 00`: two report-rate indices (3 = 1000 Hz), default stage 0, shift stage 0 |
+| Stages from byte 4 | `20 03 20 03 02`, `B0 04 B0 04 02`, `40 06 40 06 02`, `60 09 60 09 02`, `80 0C 80 0C 02` = 800, 1200, 1600, 2400, 3200 (X LE, Y LE, lift-off 2); live DPI 800 |
+| Timeouts | `3C 00 2C 01` at 0x2C (60 s, 300 s) |
+
+**Which byte is the wireless report rate** (the research sources disagreed):
+
+| Test | Live rate over LIGHTSPEED (0x8061 fn 2) |
+|---|---|
+| Byte 0 `03` → `02` (CRC `92 FC`), written with fn 3 | 1000 Hz right after writing **and after a power cycle**: byte 0 is not the wireless rate |
+| Byte 1 `03` → `02` (CRC `4F A5`), written with fn 3 | **500 Hz** right after writing and after a power cycle |
+
+So on this firmware byte 1 holds the wireless rate; byte 0 is presumably the cable rate (not
+tested with a cable). fn 3 makes the mouse apply a rewritten profile at once. Both tests were
+undone with the backup image; the sector was byte for byte the factory profile again.

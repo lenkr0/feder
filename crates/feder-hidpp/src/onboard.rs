@@ -153,9 +153,10 @@ pub enum Layout {
     /// Formats 1-5 (PRO X SUPERLIGHT): rate as interval in ms at 0, default
     /// stage at 1, shift stage at 2, five u16 LE stages at 3.
     Base,
-    /// Formats 6-7 (PRO X SUPERLIGHT 2): wireless and wired rate index at 0
-    /// and 1, default stage at 2, shift stage at 3, five 5-byte stages
-    /// (X LE, Y LE, lift-off) at 4.
+    /// Formats 6-7 (PRO X SUPERLIGHT 2): two report-rate indices at 0 and 1,
+    /// default stage at 2, shift stage at 3, five 5-byte stages (X LE,
+    /// Y LE, lift-off) at 4. On our SUPERLIGHT 2 (format 7) byte 0 is not
+    /// the wireless rate (tested 2026-11-27), so Feder uses byte 1.
     Extended,
 }
 
@@ -165,6 +166,14 @@ impl Layout {
             1..=5 => Some(Layout::Base),
             6 | 7 => Some(Layout::Extended),
             _ => None,
+        }
+    }
+
+    /// Byte with the (wireless) report rate.
+    fn rate_at(self) -> usize {
+        match self {
+            Layout::Base => 0,
+            Layout::Extended => 1,
         }
     }
 
@@ -243,14 +252,15 @@ pub fn decode(layout: Layout, sector: &[u8]) -> Result<ProfileValues, String> {
             stages.len()
         ));
     }
+    let code = sector[layout.rate_at()];
     let rate_hz = match layout {
-        Layout::Base => match sector[0] {
+        Layout::Base => match code {
             ms @ 1..=8 if 1000 % u16::from(ms) == 0 => 1000 / u16::from(ms),
             other => return Err(format!("unknown report interval {other} ms")),
         },
         Layout::Extended => *EXTENDED_RATES_HZ
-            .get(usize::from(sector[0]))
-            .ok_or_else(|| format!("unknown report-rate index {}", sector[0]))?,
+            .get(usize::from(code))
+            .ok_or_else(|| format!("unknown report-rate index {code}"))?,
     };
     Ok(ProfileValues {
         dpi_stages: stages,
@@ -277,7 +287,7 @@ pub fn encode(layout: Layout, sector: &[u8], values: &ProfileValues) -> Result<V
         return Err("0 DPI is not a stage".into());
     }
     let mut out = sector.to_vec();
-    out[0] = match layout {
+    out[layout.rate_at()] = match layout {
         Layout::Base => {
             let hz = values.rate_hz;
             if hz == 0 || 1000 % hz != 0 || 1000 / hz > 8 {
@@ -453,8 +463,8 @@ mod tests {
         let out = encode(Layout::Extended, &s, &new).unwrap();
         assert!(crc_ok(&out));
         assert_eq!(decode(Layout::Extended, &out).unwrap(), new);
-        assert_eq!(out[0], 4, "2000 Hz is index 4");
-        assert_eq!(out[1], 3, "wired rate untouched");
+        assert_eq!(out[1], 4, "2000 Hz is index 4, in byte 1");
+        assert_eq!(out[0], 3, "byte 0 untouched");
         assert_eq!(&out[4..9], &s[4..9], "unchanged stage kept");
         assert_eq!(&out[9..14], &[0x40, 0x06, 0x40, 0x06, 2]);
         assert_eq!(

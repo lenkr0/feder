@@ -35,11 +35,11 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(3);
 /// DPI step offered when the sensor has several ranges.
 const DEFAULT_DPI_STEP: u32 = 50;
 
-/// Profile layouts whose writing was verified on a real mouse. The extended
-/// layout (PRO X SUPERLIGHT 2) is only read until a capture of it confirms
-/// the research (which byte holds the wireless report rate).
-fn writable(layout: Layout) -> bool {
-    layout == Layout::Base
+/// Profile formats whose writing was verified on a real mouse (2026-11-27):
+/// 4 = PRO X SUPERLIGHT, 7 = PRO X SUPERLIGHT 2. Mice with other formats are
+/// shown but not written until one of them has been tested.
+fn writable(format: u8) -> bool {
+    matches!(format, 4 | 7)
 }
 
 fn not_verified() -> Error {
@@ -282,7 +282,7 @@ impl ConfigDevice for HidppConfig {
 
     fn plan(&mut self, wanted: &DeviceSettings) -> Result<WritePlan> {
         wanted.validate(&self.capabilities)?;
-        if !writable(self.layout) {
+        if !writable(self.onboard.format) {
             return Err(not_verified());
         }
         let (sector, current) = self.active_sector()?;
@@ -300,7 +300,7 @@ impl ConfigDevice for HidppConfig {
     }
 
     fn plan_restore(&mut self, backup: &Backup) -> Result<WritePlan> {
-        if !writable(self.layout) {
+        if !writable(self.onboard.format) {
             return Err(not_verified());
         }
         if Some(backup.device.as_str()) != self.info.db_id {
@@ -335,7 +335,7 @@ impl ConfigDevice for HidppConfig {
                 "the confirmation is for another plan".into(),
             ));
         }
-        if !writable(self.layout) {
+        if !writable(self.onboard.format) {
             return Err(not_verified());
         }
         // The image is exactly the data the plan sends.
@@ -390,9 +390,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_verified_layouts_are_written() {
-        assert!(writable(Layout::Base));
-        assert!(!writable(Layout::Extended));
+    fn only_verified_formats_are_written() {
+        assert!(writable(4) && writable(7));
+        for untested in [1, 2, 3, 5, 6] {
+            assert!(!writable(untested), "format {untested}");
+        }
     }
 
     #[test]

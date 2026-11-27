@@ -11,8 +11,9 @@ All notable changes to Feder are documented here. The format follows
 - The configuration window changes real devices: DPI stages, the active
   (or default) stage and the polling rate of the Razer Naga V2 HyperSpeed,
   Naga X and DeathAdder Essential (2021) and of the Logitech PRO X
-  SUPERLIGHT (its onboard profile in flash). The PRO X SUPERLIGHT 2 is
-  shown; writing follows after a test on the device.
+  SUPERLIGHT and PRO X SUPERLIGHT 2 (their onboard profile in flash).
+  Writing is enabled only for the profile formats tested on these mice
+  (4 and 7).
 - Every write shows a confirmation dialog first: the changes, where they
   are stored, the backup location and every report byte for byte. Nothing
   is sent before the user clicks "Schreiben". Feder backs up the current
