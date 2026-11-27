@@ -112,9 +112,18 @@ fn find_backup(dir: &Path, device: &dyn ConfigDevice, original: bool) -> Option<
     if !original {
         paths.reverse();
     }
-    paths
+    let mut backups = paths
         .into_iter()
-        .find_map(|path| Backup::load(&path).ok().map(|b| (path, b)))
+        .filter_map(|path| Backup::load(&path).ok().map(|b| (path, b)));
+    let (path, mut first) = backups.next()?;
+    if original && first.settings.lighting.is_empty() {
+        // Backups from before lighting support hold no lighting; its original
+        // state is in the oldest backup that has it.
+        if let Some((_, with_light)) = backups.find(|(_, b)| !b.settings.lighting.is_empty()) {
+            first.settings.lighting = with_light.settings.lighting;
+        }
+    }
+    Some((path, first))
 }
 
 fn view_of(dir: &Path, device: &mut dyn ConfigDevice) -> DeviceView {

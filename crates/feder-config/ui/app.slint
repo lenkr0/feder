@@ -554,6 +554,92 @@ component Swatch inherits Rectangle {
     }
 }
 
+// Swatch that opens the colour wheel.
+component WheelSwatch inherits Rectangle {
+    in property <bool> selected;
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.text;
+    Rectangle {
+        width: root.selected ? 18px : 22px;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: @conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
+        animate width { duration: 120ms; }
+    }
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Colour wheel: hue around the circle, saturation from white in the centre
+// to full colour at the rim. Brightness is the zone's own slider.
+component ColorWheel inherits Rectangle {
+    in-out property <color> value;
+    callback picked(color);
+    property <length> radius: self.width / 2;
+    property <float> hue: root.value.to-hsv().hue;
+    property <float> saturation: root.value.to-hsv().saturation;
+    width: 150px;
+    height: 150px;
+
+    function pick(px: length, py: length) {
+        let dx = (px - root.radius) / 1px;
+        let dy = (py - root.radius) / 1px;
+        let r = root.radius / 1px;
+        let s = min(1, sqrt(dx * dx + dy * dy) / r);
+        let h = mod(atan2(dx, -dy) / 1deg + 360, 360);
+        root.value = hsv(h, s, 1.0);
+        root.picked(root.value);
+    }
+
+    Rectangle {
+        border-radius: root.radius;
+        background: @conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
+    }
+    Rectangle {
+        border-radius: root.radius;
+        background: @radial-gradient(circle, #ffffff 0%, #ffffff00 100%);
+    }
+    Rectangle {
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: Theme.stroke;
+    }
+    knob := Rectangle {
+        width: 16px;
+        height: 16px;
+        x: root.radius + sin(root.hue * 1deg) * root.radius * root.saturation - self.width / 2;
+        y: root.radius - cos(root.hue * 1deg) * root.radius * root.saturation - self.height / 2;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: #ffffff;
+        background: root.value;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000080;
+    }
+    TouchArea {
+        mouse-cursor: crosshair;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.pick(self.mouse-x, self.mouse-y);
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.pick(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
+
 // One lighting zone: effect, colour (RGB zones) and brightness.
 component ZoneLightRow inherits VerticalLayout {
     in property <string> zone;
@@ -564,6 +650,7 @@ component ZoneLightRow inherits VerticalLayout {
     in-out property <color> tint;
     in-out property <float> level;
     callback edited();
+    property <bool> wheel-open;
     changed level => {
         root.edited();
     }
@@ -592,10 +679,46 @@ component ZoneLightRow inherits VerticalLayout {
         padding-left: 136px;
         for c in root.palette: Swatch {
             swatch: c;
-            selected: c == root.tint;
+            selected: c == root.tint && !root.wheel-open;
             clicked => {
+                root.wheel-open = false;
                 root.tint = c;
                 root.edited();
+            }
+        }
+        WheelSwatch {
+            selected: root.wheel-open;
+            clicked => {
+                root.wheel-open = !root.wheel-open;
+            }
+        }
+    }
+    if root.rgb && root.wheel-open && (root.effect == 1 || root.effect == 2): HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        padding-left: 136px;
+        ColorWheel {
+            value: root.tint;
+            picked(c) => {
+                root.tint = c;
+                root.edited();
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 8px;
+                background: root.tint;
+                border-width: 1px;
+                border-color: Theme.stroke;
+            }
+            Text {
+                text: "Eigene Farbe";
+                font-size: 12px;
+                color: Theme.subtle;
             }
         }
     }
