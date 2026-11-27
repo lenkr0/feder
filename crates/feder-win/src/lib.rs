@@ -9,6 +9,7 @@ pub mod autostart;
 pub mod bt;
 pub mod hid;
 pub mod paths;
+pub mod process;
 pub mod registry;
 pub mod single_instance;
 pub mod watch;

@@ -13,6 +13,7 @@
 pub mod battery;
 pub mod capability;
 pub mod capture;
+pub mod conflict;
 pub mod db;
 pub mod device;
 pub mod error;

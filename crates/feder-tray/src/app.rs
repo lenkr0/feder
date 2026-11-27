@@ -8,11 +8,17 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
+use feder_bt::BtBackend;
+use feder_core::mock::MockBackend;
 use feder_core::{Battery, DeviceId, Family, Registry, RegistryEvent, Settings};
+use feder_hidpp::backend::HidppBackend;
 use feder_win::autostart;
 use feder_win::bt::BtWatcher;
+use feder_win::hid::WinHidProvider;
+use feder_win::watch::HidWatcher;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Shell::NIN_SELECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -52,11 +58,12 @@ thread_local! {
 }
 
 /// Creates the window, runs the message loop and cleans up. Returns the exit code.
-pub fn run(registry: Registry, settings: Settings, demo: bool) -> i32 {
+pub fn run(settings: Settings, demo: bool) -> i32 {
     let Some(hwnd) = window::create_hidden("FederTrayWindow", Some(wndproc)) else {
         log::error!("cannot create the hidden window");
         return 1;
     };
+    let registry = build_registry(hwnd, demo);
     let app = App::new(hwnd, registry, settings, demo);
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     with_app(App::start);
@@ -128,11 +135,13 @@ struct App {
     icon_size: u32,
     shown: BTreeMap<DeviceId, Shown>,
     logo: Option<Shown>,
-    next_uid: u32,
     warned: HashSet<DeviceId>,
+    conflicts: Vec<&'static str>,
+    conflicts_reported: HashSet<&'static str>,
     taskbar_created: u32,
     exe: Option<PathBuf>,
     _bt_watcher: Option<BtWatcher>,
+    _hid_watcher: Option<HidWatcher>,
 }
 
 impl App {
@@ -147,17 +156,38 @@ impl App {
             icon_size: window::tray_icon_size(),
             shown: BTreeMap::new(),
             logo: None,
-            next_uid: FIRST_DEVICE_UID,
             warned: HashSet::new(),
+            conflicts: Vec::new(),
+            conflicts_reported: HashSet::new(),
             taskbar_created: window::register_message("TaskbarCreated"),
             exe: std::env::current_exe().ok(),
             _bt_watcher: (!demo).then(|| watch_bluetooth(hwnd)).flatten(),
+            _hid_watcher: (!demo).then(|| watch_hid(hwnd)).flatten(),
+        }
+    }
+
+    /// Looks for G HUB, Options+ and Synapse; warns once per application.
+    fn check_conflicts(&mut self) {
+        if self.demo {
+            return;
+        }
+        let names = feder_win::process::running_executables();
+        self.conflicts = feder_core::conflict::detect(names.iter().map(String::as_str));
+        for app in self.conflicts.clone() {
+            if self.conflicts_reported.insert(app) {
+                log::info!("vendor software running: {app}");
+                self.notify_any(
+                    self.strings.conflict_title,
+                    &self.strings.conflict_body.replace("{app}", app),
+                );
+            }
         }
     }
 
     fn start(&mut self) {
         let events = self.registry.rescan(Instant::now());
         self.process(&events);
+        self.check_conflicts();
     }
 
     fn shutdown(&mut self) {
@@ -232,9 +262,11 @@ impl App {
     /// Devices changed: rescan and re-read Bluetooth batteries.
     fn on_rescan(&mut self) {
         window::kill_timer(self.hwnd, TIMER_RESCAN);
+        self.check_conflicts();
         let now = Instant::now();
         let mut events = self.registry.rescan(now);
         events.extend(self.registry.refresh(Family::Bluetooth, now));
+        events.extend(self.registry.refresh(Family::HidPp, now));
         log::info!("device notification: {} changes", events.len());
         self.process(&events);
     }
@@ -373,8 +405,7 @@ impl App {
                     shown.tip = tip;
                 }
             } else if let Some(icon) = icon::battery(self.icon_size, image, &palette) {
-                let uid = self.next_uid;
-                self.next_uid += 1;
+                let uid = self.free_uid(id);
                 if tray::add(self.hwnd, uid, icon.handle(), &tip) {
                     self.shown.insert(
                         id.clone(),
@@ -390,6 +421,17 @@ impl App {
         }
 
         self.sync_logo();
+    }
+
+    /// A stable icon ID for a device. Windows remembers per icon ID whether the
+    /// user pinned it to the taskbar, so the same device must always get the
+    /// same ID.
+    fn free_uid(&self, id: &DeviceId) -> u32 {
+        let mut uid = stable_uid(id);
+        while self.shown.values().any(|s| s.uid == uid) {
+            uid = uid.wrapping_add(1).max(FIRST_DEVICE_UID);
+        }
+        uid
     }
 
     /// Shows the feather while no battery icon is visible, so the menu stays reachable.
@@ -477,6 +519,9 @@ impl App {
         if self.demo {
             items.push(Item::Info(format!("({})", s.demo)));
         }
+        for app in &self.conflicts {
+            items.push(Item::Info(s.conflict_running.replace("{app}", app)));
+        }
         let autostart_on = self
             .exe
             .as_deref()
@@ -560,6 +605,46 @@ fn image_of(battery: Battery, threshold: u8) -> BatteryIcon {
 
 /// Wakes the tray window whenever a Bluetooth device connects, disconnects
 /// or reports a new battery level.
+/// Posts "devices changed" to the tray window; safe to call from any thread.
+fn notifier(hwnd: HWND) -> Arc<dyn Fn() + Send + Sync> {
+    let target = hwnd as usize;
+    Arc::new(move || {
+        // SAFETY: posting to our own window; all senders stop before the
+        // window is destroyed (watchers are dropped first, workers die with
+        // the process).
+        unsafe { PostMessageW(target as HWND, WM_DEVICES_CHANGED, 0, 0) };
+    })
+}
+
+/// The device backends: simulated devices in demo mode, otherwise
+/// Bluetooth headphones and Logitech HID++ devices.
+fn build_registry(hwnd: HWND, demo: bool) -> Registry {
+    let mut registry = Registry::new();
+    let now = Instant::now();
+    if demo {
+        registry.add_backend(Box::new(MockBackend::demo()), now);
+    } else {
+        registry.add_backend(Box::new(BtBackend::windows()), now);
+        registry.add_backend(
+            Box::new(HidppBackend::new(Arc::new(WinHidProvider), notifier(hwnd))),
+            now,
+        );
+    }
+    registry
+}
+
+/// Wakes the tray window when HID devices (receivers, cables) come and go.
+fn watch_hid(hwnd: HWND) -> Option<HidWatcher> {
+    let notify = notifier(hwnd);
+    match HidWatcher::new(move |_| notify()) {
+        Ok(watcher) => Some(watcher),
+        Err(e) => {
+            log::warn!("HID change notifications unavailable: {e}");
+            None
+        }
+    }
+}
+
 fn watch_bluetooth(hwnd: HWND) -> Option<BtWatcher> {
     let target = hwnd as usize;
     match BtWatcher::new(move || {
@@ -572,5 +657,28 @@ fn watch_bluetooth(hwnd: HWND) -> Option<BtWatcher> {
             log::warn!("Bluetooth change notifications unavailable: {e}");
             None
         }
+    }
+}
+
+/// Derives an icon ID from a device ID (FNV-1a), never below
+/// `FIRST_DEVICE_UID` so it cannot collide with the logo.
+fn stable_uid(id: &DeviceId) -> u32 {
+    let hash = id.as_str().bytes().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    FIRST_DEVICE_UID + hash % (u32::MAX - FIRST_DEVICE_UID)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icon_ids_are_stable_and_distinct() {
+        let a = DeviceId::new("hidpp:ac646ec2523c2e5b:01");
+        let b = DeviceId::new("bt:d055d7ddcf65e577");
+        assert_eq!(stable_uid(&a), stable_uid(&a));
+        assert_ne!(stable_uid(&a), stable_uid(&b));
+        assert!(stable_uid(&a) >= FIRST_DEVICE_UID);
     }
 }
