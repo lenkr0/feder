@@ -76,6 +76,14 @@ pub enum Capability {
     },
     /// Keyboard backlight with a number of levels.
     Backlight { levels: u8 },
+    /// RGB lighting of a keyboard (QMK RGB matrix over VIA): effects by
+    /// number, colour as hue and saturation.
+    RgbMatrix {
+        /// English effect names; the index is the effect number, 0 = off.
+        effects: Vec<String>,
+        /// Highest brightness value the keyboard takes.
+        max_brightness: u8,
+    },
     /// Switchable Fn lock.
     FnLock,
     /// Headphone noise control.
@@ -102,6 +110,7 @@ impl Capability {
             Capability::OnboardProfiles { .. } => CapabilityKind::OnboardProfiles,
             Capability::Keymap { .. } => CapabilityKind::Keymap,
             Capability::Backlight { .. } => CapabilityKind::Backlight,
+            Capability::RgbMatrix { .. } => CapabilityKind::Lighting,
             Capability::FnLock => CapabilityKind::FnLock,
             Capability::NoiseControl { .. } => CapabilityKind::NoiseControl,
             Capability::Equalizer { .. } => CapabilityKind::Equalizer,

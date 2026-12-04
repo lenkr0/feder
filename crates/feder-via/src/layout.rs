@@ -17,6 +17,17 @@ pub struct Layout {
     pub keys: Vec<KeySlot>,
     /// Names of keyboard-specific keycodes, by number.
     pub custom: BTreeMap<u8, String>,
+    /// RGB matrix lighting, if the keyboard has it.
+    pub lighting: Option<Lighting>,
+}
+
+/// RGB matrix lighting of a layout.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lighting {
+    pub max_brightness: u8,
+    /// English effect names; the index is the effect number, 0 = off.
+    pub effects: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +38,7 @@ struct RawLayout {
     row: Vec<RawRow>,
     #[serde(default)]
     custom: BTreeMap<String, String>,
+    lighting: Option<Lighting>,
 }
 
 #[derive(Deserialize)]
@@ -96,10 +108,16 @@ pub fn parse(text: &str, rows: u8, cols: u8) -> Result<Layout, String> {
         let n: u8 = n.parse().map_err(|_| format!("custom keycode `{n}`"))?;
         custom.insert(n, name);
     }
+    if let Some(l) = &raw.lighting
+        && (l.effects.len() < 2 || l.effects.len() > 256 || l.max_brightness == 0)
+    {
+        return Err("lighting needs an off effect, at least one more and a brightness".into());
+    }
     Ok(Layout {
         layers: raw.layers,
         keys,
         custom,
+        lighting: raw.lighting,
     })
 }
 
@@ -128,6 +146,10 @@ mod tests {
         assert_eq!(layout.keys.len(), 88, "87 keys and the Win+D key");
         assert_eq!(layout.layers.len(), 4);
         assert_eq!(layout.custom.get(&3).map(String::as_str), Some("2,4 GHz"));
+        let lighting = layout.lighting.as_ref().unwrap();
+        assert_eq!(lighting.max_brightness, 200);
+        assert_eq!(lighting.effects.len(), 19);
+        assert_eq!(lighting.effects[1], "Solid color");
         let key = |row, col| {
             *layout
                 .keys

@@ -1,17 +1,20 @@
 //! VIA keyboards in the configuration window: reading and changing the
-//! keymap.
+//! keymap and the RGB matrix lighting.
 
 use feder_core::db::DeviceDef;
 use feder_core::guard::{Policy, WriteGate, hex};
 use feder_core::transport::{HidProvider, HidTransport, OpenMode};
 use feder_core::write::{
-    Backup, ConfigDevice, DeviceSettings, Storage, WriteConsent, WritePlan, WriteStep,
+    Backup, ConfigDevice, DeviceSettings, RgbLight, Storage, WriteConsent, WritePlan, WriteStep,
 };
 use feder_core::{Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result};
 
 use crate::keycode::{self, Keycode};
 use crate::layout::{self, Layout};
-use crate::protocol::set_keycode_request;
+use crate::protocol::{
+    CHANNEL_RGB_MATRIX, RGB_BRIGHTNESS, RGB_COLOR, RGB_EFFECT, RGB_SPEED, custom_save_request,
+    custom_set_request, set_keycode_request,
+};
 use crate::{Via, ViaError, ViaPolicy, ViaWritePolicy, is_via, is_via_collection};
 
 type Session = Via<WriteGate<Box<dyn HidTransport>>>;
@@ -89,6 +92,7 @@ impl ViaConfig {
             Some(p) => Box::new(p),
             None => Box::new(ViaPolicy),
         };
+        let mut capabilities = Vec::new();
         let names = (0..layers)
             .map(|n| {
                 layout
@@ -109,14 +113,23 @@ impl ViaConfig {
                 db_id: Some(def.id),
             },
             session: Via::new(WriteGate::new(transport, policy)),
-            capabilities: vec![Capability::Keymap {
-                rows: params.rows,
-                cols: params.cols,
-                layers: names,
-                keys: layout.keys,
-                keycodes: version,
-                custom: layout.custom.into_iter().collect(),
-            }],
+            capabilities: {
+                capabilities.push(Capability::Keymap {
+                    rows: params.rows,
+                    cols: params.cols,
+                    layers: names,
+                    keys: layout.keys,
+                    keycodes: version,
+                    custom: layout.custom.into_iter().collect(),
+                });
+                if let Some(l) = layout.lighting {
+                    capabilities.push(Capability::RgbMatrix {
+                        effects: l.effects,
+                        max_brightness: l.max_brightness,
+                    });
+                }
+                capabilities
+            },
             version,
             writable,
             rows: params.rows,
@@ -136,29 +149,120 @@ impl ViaConfig {
         )
     }
 
+    /// The RGB matrix values, or `None` (and no lighting capability) if the
+    /// firmware does not know custom channel 3.
+    fn read_rgb(&mut self) -> Result<Option<RgbLight>> {
+        if !self
+            .capabilities
+            .iter()
+            .any(|c| matches!(c, Capability::RgbMatrix { .. }))
+        {
+            return Ok(None);
+        }
+        let mut get = |id| {
+            self.session
+                .custom_value(CHANNEL_RGB_MATRIX, id)
+                .map(|r| [r[3], r[4]])
+        };
+        let values = (|| {
+            Ok::<_, ViaError>((
+                get(RGB_BRIGHTNESS)?,
+                get(RGB_EFFECT)?,
+                get(RGB_SPEED)?,
+                get(RGB_COLOR)?,
+            ))
+        })();
+        match values {
+            Ok((brightness, effect, speed, color)) => Ok(Some(RgbLight {
+                effect: effect[0],
+                brightness: brightness[0],
+                speed: speed[0],
+                hue: color[0],
+                saturation: color[1],
+            })),
+            Err(ViaError::Unhandled) => {
+                log::warn!("{}: no RGB matrix values on channel 3", self.info.name);
+                self.capabilities
+                    .retain(|c| !matches!(c, Capability::RgbMatrix { .. }));
+                Ok(None)
+            }
+            Err(e) => Err(err(e)),
+        }
+    }
+
+    /// Requests for the changed RGB values, then the save to the EEPROM.
+    fn rgb_steps(&self, before: Option<RgbLight>, after: Option<RgbLight>) -> Vec<WriteStep> {
+        let (Some(b), Some(a)) = (before, after) else {
+            return Vec::new();
+        };
+        if a == b {
+            return Vec::new();
+        }
+        let mut steps = Vec::new();
+        let mut set = |changed: bool, id: u8, value: &[u8], what: String| {
+            if changed {
+                steps.push(WriteStep {
+                    label: format!("set lighting {what} (VIA 0x07, channel 3, RAM)"),
+                    report: custom_set_request(id, value).to_vec(),
+                });
+            }
+        };
+        set(
+            a.effect != b.effect,
+            RGB_EFFECT,
+            &[a.effect],
+            format!("effect to {}", a.effect),
+        );
+        set(
+            a.brightness != b.brightness,
+            RGB_BRIGHTNESS,
+            &[a.brightness],
+            format!("brightness to {}", a.brightness),
+        );
+        set(
+            a.speed != b.speed,
+            RGB_SPEED,
+            &[a.speed],
+            format!("speed to {}", a.speed),
+        );
+        set(
+            (a.hue, a.saturation) != (b.hue, b.saturation),
+            RGB_COLOR,
+            &[a.hue, a.saturation],
+            format!("colour to hue {}, saturation {}", a.hue, a.saturation),
+        );
+        steps.push(WriteStep {
+            label: "save lighting (VIA 0x09, channel 3, EEPROM)".into(),
+            report: custom_save_request().to_vec(),
+        });
+        steps
+    }
+
     fn plan_to(&mut self, wanted: &DeviceSettings) -> Result<WritePlan> {
         let before = self.read_settings()?;
-        if wanted.keymap.is_empty() {
-            return Ok(WritePlan::new(
-                before.clone(),
-                before,
-                Vec::new(),
-                Storage::Persistent,
-            ));
+        let after = DeviceSettings {
+            keymap: if wanted.keymap.is_empty() {
+                before.keymap.clone()
+            } else {
+                wanted.keymap.clone()
+            },
+            // Backups from before lighting support hold none.
+            rgb: wanted.rgb.or(before.rgb),
+            ..DeviceSettings::default()
+        };
+        after.validate(&self.capabilities)?;
+        if after != before && !self.writable {
+            return Err(Error::Refused(format!(
+                "writes are not tested with VIA protocol {}",
+                self.version
+            )));
         }
-        wanted.validate(&self.capabilities)?;
         let mut steps = Vec::new();
-        for (i, (&old, &new)) in before.keymap.iter().zip(&wanted.keymap).enumerate() {
+        for (i, (&old, &new)) in before.keymap.iter().zip(&after.keymap).enumerate() {
             if old == new {
                 continue;
             }
             let (layer, row, col) = self.position(i);
-            if !self.writable {
-                return Err(Error::Refused(format!(
-                    "keymap writes are not tested with VIA protocol {}",
-                    self.version
-                )));
-            }
             if matches!(Keycode::decode(old, self.version), Keycode::Layer { .. }) {
                 return Err(Error::Refused(
                     "Feder never changes layer keys such as Fn".into(),
@@ -176,14 +280,18 @@ impl ViaConfig {
                 report: set_keycode_request(layer, row, col, new).to_vec(),
             });
         }
-        let after = DeviceSettings {
-            keymap: wanted.keymap.clone(),
-            ..DeviceSettings::default()
-        };
+        let keymap_changed = !steps.is_empty();
+        steps.extend(self.rgb_steps(before.rgb, after.rgb));
+        let rgb_changed = before.rgb != after.rgb;
         let mut plan = WritePlan::new(before, after, steps, Storage::Persistent);
-        if !plan.steps.is_empty() {
+        if keymap_changed {
             plan = plan.with_note(
                 "Tastenbelegungen landen im EEPROM der Tastatur und gelten auch ohne Feder. Ebenen-Tasten wie Fn ändert Feder nie.",
+            );
+        }
+        if rgb_changed {
+            plan = plan.with_note(
+                "Die Beleuchtung ändert sich sofort; der letzte Report speichert sie im EEPROM der Tastatur.",
             );
         }
         Ok(plan)
@@ -204,8 +312,10 @@ impl ConfigDevice for ViaConfig {
             .session
             .keymap(self.layers, self.rows, self.cols)
             .map_err(err)?;
+        let rgb = self.read_rgb()?;
         Ok(DeviceSettings {
             keymap,
+            rgb,
             ..DeviceSettings::default()
         })
     }

@@ -1,18 +1,26 @@
-//! The configuration window's keymap writes, replayed against the GX87
-//! capture plus scripted write replies.
+//! The configuration window's keymap and lighting writes, replayed against
+//! the GX87 capture plus scripted write replies.
 
 use feder_core::capture::{Capture, Event, Op, Replay};
 use feder_core::transport::HidTransport;
-use feder_core::write::{ConfigDevice, DeviceSettings, Storage, WriteConsent, WritePlan};
+use feder_core::write::{ConfigDevice, DeviceSettings, RgbLight, Storage, WriteConsent, WritePlan};
 use feder_core::{Capability, DeviceId, Error};
 use feder_via::config::ViaConfig;
 use feder_via::layout;
-use feder_via::protocol::{KEYMAP_GET_BUFFER, LAYER_COUNT, PROTOCOL_VERSION};
+use feder_via::protocol::{CUSTOM_GET, KEYMAP_GET_BUFFER, LAYER_COUNT, PROTOCOL_VERSION};
 
 /// Index of Fn+Q (layer 1, row 2, column 1) in the 6x18 keymap.
 const FN_Q: usize = (6 + 2) * 18 + 1;
 /// Index of the Fn key (layer 0, row 5, column 10).
 const FN_KEY: usize = 5 * 18 + 10;
+/// The lighting in the capture.
+const RECORDED_RGB: RgbLight = RgbLight {
+    effect: 1,
+    brightness: 135,
+    speed: 51,
+    hue: 71,
+    saturation: 1,
+};
 
 fn recorded() -> Capture {
     let path = format!(
@@ -33,9 +41,16 @@ fn pairs(capture: &Capture, command: u8) -> Vec<Event> {
     out
 }
 
-/// Keymap reads with one keycode changed.
-fn keymap_reads_with(capture: &Capture, index: usize, code: u16) -> Vec<Event> {
+/// One `read_settings`: the keymap, then the four lighting values.
+fn reads(capture: &Capture) -> Vec<Event> {
     let mut events = pairs(capture, KEYMAP_GET_BUFFER);
+    events.extend(pairs(capture, CUSTOM_GET));
+    events
+}
+
+/// A `read_settings` with one keycode changed.
+fn reads_with_key(capture: &Capture, index: usize, code: u16) -> Vec<Event> {
+    let mut events = reads(capture);
     let byte = index * 2;
     let reply = &mut events[(byte / 28) * 2 + 1];
     // Report ID, command, offset (2), size, then the data.
@@ -43,6 +58,26 @@ fn keymap_reads_with(capture: &Capture, index: usize, code: u16) -> Vec<Event> {
     let [hi, lo] = code.to_be_bytes();
     reply.data[at] = Some(hi);
     reply.data[at + 1] = Some(lo);
+    events
+}
+
+/// A `read_settings` with other lighting values.
+fn reads_with_rgb(capture: &Capture, rgb: RgbLight) -> Vec<Event> {
+    let mut events = reads(capture);
+    let n = events.len();
+    // Replies to brightness, effect, speed and colour; value from byte 4.
+    let values = [
+        vec![rgb.brightness],
+        vec![rgb.effect],
+        vec![rgb.speed],
+        vec![rgb.hue, rgb.saturation],
+    ];
+    for (i, value) in values.iter().enumerate() {
+        let reply = &mut events[n - 8 + i * 2 + 1];
+        for (j, &b) in value.iter().enumerate() {
+            reply.data[4 + j] = Some(b);
+        }
+    }
     events
 }
 
@@ -79,10 +114,21 @@ fn settings(keymap: Vec<u16>) -> DeviceSettings {
     }
 }
 
+/// A sent report and its echo.
+fn echoed(bytes: &[u8]) -> [Event; 2] {
+    let mut report = vec![0u8; 33];
+    report[1..=bytes.len()].copy_from_slice(bytes);
+    [
+        Event::new(Op::Write, &report),
+        Event::new(Op::Read, &report),
+    ]
+}
+
 #[test]
-fn the_keymap_capability_comes_from_the_device_and_the_layout() {
+fn capabilities_come_from_the_device_and_the_layout() {
     let capture = recorded();
-    let mut device = device(&capture, pairs(&capture, KEYMAP_GET_BUFFER));
+    let mut device = device(&capture, reads(&capture));
+    let caps = device.capabilities();
     let Some(Capability::Keymap {
         rows,
         cols,
@@ -90,7 +136,7 @@ fn the_keymap_capability_comes_from_the_device_and_the_layout() {
         keys,
         keycodes,
         custom,
-    }) = device.capabilities().first()
+    }) = caps.first()
     else {
         panic!("keymap capability");
     };
@@ -98,30 +144,36 @@ fn the_keymap_capability_comes_from_the_device_and_the_layout() {
     assert_eq!(layers[1], "Windows + Fn");
     assert_eq!(keys.len(), 88);
     assert!(custom.contains(&(3, "2,4 GHz".to_owned())));
+    assert!(matches!(
+        caps.get(1),
+        Some(Capability::RgbMatrix {
+            max_brightness: 200,
+            effects,
+        }) if effects.len() == 19
+    ));
     let read = device.read_settings().unwrap();
     assert_eq!(read.keymap, recorded_keymap(&capture));
     assert_eq!(read.keymap[FN_Q], 0x7E03);
+    assert_eq!(read.rgb, Some(RECORDED_RGB));
 }
 
 #[test]
-fn plan_write_and_read_back() {
+fn a_key_is_written_and_read_back() {
     let capture = recorded();
-    let mut set = vec![0u8; 33];
-    set[1..7].copy_from_slice(&[0x05, 1, 2, 1, 0x00, 0x14]);
-    // plan() reads the keymap; execute() sets one keycode and reads it again.
-    let mut events = pairs(&capture, KEYMAP_GET_BUFFER);
-    events.push(Event::new(Op::Write, &set));
-    events.push(Event::new(Op::Read, &set));
-    events.extend(keymap_reads_with(&capture, FN_Q, 0x0014));
+    // plan() reads; execute() sets one keycode and reads again.
+    let mut events = reads(&capture);
+    events.extend(echoed(&[0x05, 1, 2, 1, 0x00, 0x14]));
+    events.extend(reads_with_key(&capture, FN_Q, 0x0014));
     let mut device = device(&capture, events);
 
     let mut keymap = recorded_keymap(&capture);
     keymap[FN_Q] = 0x0014;
     let plan = device.plan(&settings(keymap)).unwrap();
     assert_eq!(plan.steps.len(), 1);
-    assert_eq!(plan.steps[0].report, set);
+    assert_eq!(plan.steps[0].report[..8], [0, 0x05, 1, 2, 1, 0x00, 0x14, 0]);
     assert!(plan.steps[0].label.contains("2,1 on layer 1"));
     assert_eq!(plan.storage, Storage::Persistent);
+    assert_eq!(plan.after.rgb, Some(RECORDED_RGB), "lighting untouched");
     let after = device
         .execute(&plan, &WriteConsent::confirmed_by_user(&plan))
         .unwrap();
@@ -130,10 +182,50 @@ fn plan_write_and_read_back() {
 }
 
 #[test]
-fn layer_keys_and_firmware_functions_are_refused() {
+fn lighting_is_set_then_saved() {
     let capture = recorded();
-    let mut events = pairs(&capture, KEYMAP_GET_BUFFER);
-    events.extend(pairs(&capture, KEYMAP_GET_BUFFER));
+    let wanted_rgb = RgbLight {
+        brightness: 200,
+        hue: 0,
+        saturation: 255,
+        ..RECORDED_RGB
+    };
+    let mut events = reads(&capture);
+    events.extend(echoed(&[0x07, 3, 1, 200]));
+    events.extend(echoed(&[0x07, 3, 4, 0, 255]));
+    events.extend(echoed(&[0x09, 3]));
+    events.extend(reads_with_rgb(&capture, wanted_rgb));
+    let mut device = device(&capture, events);
+
+    // Only the lighting is wanted; the keymap stays as it is.
+    let wanted = DeviceSettings {
+        rgb: Some(wanted_rgb),
+        ..DeviceSettings::default()
+    };
+    let plan = device.plan(&wanted).unwrap();
+    let firsts: Vec<&[u8]> = plan.steps.iter().map(|s| &s.report[..6]).collect();
+    assert_eq!(
+        firsts,
+        [
+            &[0, 0x07, 3, 1, 200, 0][..],
+            &[0, 0x07, 3, 4, 0, 255][..],
+            &[0, 0x09, 3, 0, 0, 0][..],
+        ]
+    );
+    assert_eq!(plan.after.keymap, recorded_keymap(&capture));
+    let after = device
+        .execute(&plan, &WriteConsent::confirmed_by_user(&plan))
+        .unwrap();
+    assert_eq!(after.rgb, Some(wanted_rgb));
+    assert!(after.matches(&plan.after));
+}
+
+#[test]
+fn layer_keys_firmware_functions_and_too_bright_are_refused() {
+    let capture = recorded();
+    let mut events = reads(&capture);
+    events.extend(reads(&capture));
+    events.extend(reads(&capture));
     let mut device = device(&capture, events);
     let keymap = recorded_keymap(&capture);
 
@@ -149,13 +241,24 @@ fn layer_keys_and_firmware_functions_are_refused() {
         matches!(device.plan(&settings(wanted)), Err(Error::Refused(_))),
         "bootloader"
     );
+    let bright = DeviceSettings {
+        rgb: Some(RgbLight {
+            brightness: 201,
+            ..RECORDED_RGB
+        }),
+        ..DeviceSettings::default()
+    };
+    assert!(
+        matches!(device.plan(&bright), Err(Error::InvalidData(_))),
+        "above 200"
+    );
 }
 
 #[test]
 fn nothing_is_sent_without_changes_or_consent() {
     let capture = recorded();
-    let mut events = pairs(&capture, KEYMAP_GET_BUFFER);
-    events.extend(pairs(&capture, KEYMAP_GET_BUFFER));
+    let mut events = reads(&capture);
+    events.extend(reads(&capture));
     let mut device = device(&capture, events);
     let keymap = recorded_keymap(&capture);
 

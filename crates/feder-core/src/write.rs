@@ -80,6 +80,20 @@ pub struct KeyBacklight {
     pub level: Option<u8>,
 }
 
+/// RGB lighting of a keyboard (QMK RGB matrix), as the keyboard stores it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RgbLight {
+    /// Effect number; 0 switches the lighting off.
+    pub effect: u8,
+    /// 0 to the capability's `max_brightness`.
+    pub brightness: u8,
+    /// Effect speed, 0-255.
+    pub speed: u8,
+    /// Colour: hue and saturation, 0-255 each.
+    pub hue: u8,
+    pub saturation: u8,
+}
+
 /// The settings Feder can change, as read from a device. `None` means the
 /// device does not have the setting (or it could not be read).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +114,8 @@ pub struct DeviceSettings {
     /// Keyboard keymap: one keycode per matrix position, layer by layer and
     /// row by row (empty: not configurable).
     pub keymap: Vec<u16>,
+    /// Keyboard RGB lighting.
+    pub rgb: Option<RgbLight>,
 }
 
 impl DeviceSettings {
@@ -113,6 +129,7 @@ impl DeviceSettings {
             && self.backlight == other.backlight
             && self.media_keys == other.media_keys
             && self.keymap == other.keymap
+            && self.rgb == other.rgb
             && self.lighting.len() == other.lighting.len()
             && self
                 .lighting
@@ -221,6 +238,29 @@ impl DeviceSettings {
         }
         if self.media_keys.is_some() && !capabilities.contains(&Capability::FnLock) {
             return Err(Error::Unsupported);
+        }
+        if let Some(rgb) = &self.rgb {
+            let Some((effects, max)) = capabilities.iter().find_map(|c| match c {
+                Capability::RgbMatrix {
+                    effects,
+                    max_brightness,
+                } => Some((effects.len(), *max_brightness)),
+                _ => None,
+            }) else {
+                return Err(Error::Unsupported);
+            };
+            if usize::from(rgb.effect) >= effects {
+                return Err(Error::InvalidData(format!(
+                    "lighting effect {}: the keyboard has {effects}",
+                    rgb.effect
+                )));
+            }
+            if rgb.brightness > max {
+                return Err(Error::InvalidData(format!(
+                    "brightness {}: the keyboard takes 0 to {max}",
+                    rgb.brightness
+                )));
+            }
         }
         if !self.keymap.is_empty() {
             let Some(size) = capabilities.iter().find_map(|c| match c {
@@ -576,6 +616,35 @@ mod tests {
             media_keys: Some(true),
             ..DeviceSettings::default()
         }));
+    }
+
+    #[test]
+    fn rgb_validation() {
+        let caps = vec![Capability::RgbMatrix {
+            effects: vec!["Off".into(), "Solid color".into()],
+            max_brightness: 200,
+        }];
+        let light = RgbLight {
+            effect: 1,
+            brightness: 200,
+            speed: 255,
+            hue: 0,
+            saturation: 255,
+        };
+        let mut s = DeviceSettings {
+            rgb: Some(light),
+            ..DeviceSettings::default()
+        };
+        assert!(s.validate(&caps).is_ok());
+        assert!(s.validate(&[]).is_err(), "no lighting");
+        s.rgb = Some(RgbLight {
+            brightness: 201,
+            ..light
+        });
+        assert!(s.validate(&caps).is_err(), "above the maximum");
+        s.rgb = Some(RgbLight { effect: 2, ..light });
+        assert!(s.validate(&caps).is_err(), "unknown effect");
+        assert!(!s.matches(&DeviceSettings::default()));
     }
 
     #[test]

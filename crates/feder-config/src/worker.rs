@@ -141,6 +141,11 @@ fn find_backup(dir: &Path, device: &dyn ConfigDevice, original: bool) -> Option<
         {
             first.settings.keymap = b.settings.keymap.clone();
         }
+        if first.settings.rgb.is_none()
+            && let Some(b) = rest.iter().find(|b| b.settings.rgb.is_some())
+        {
+            first.settings.rgb = b.settings.rgb;
+        }
     }
     Some((path, first))
 }

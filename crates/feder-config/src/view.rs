@@ -243,6 +243,52 @@ pub fn changes(
             media_keys_text(a)
         ));
     }
+    if let (Some(b), Some(a)) = (before.rgb, after.rgb) {
+        let (effects, max) = capabilities
+            .iter()
+            .find_map(|c| match c {
+                Capability::RgbMatrix {
+                    effects,
+                    max_brightness,
+                } => Some((effects.as_slice(), *max_brightness)),
+                _ => None,
+            })
+            .unwrap_or((&[], 255));
+        let effect = |n: u8| {
+            effects
+                .get(usize::from(n))
+                .map_or_else(|| format!("Effekt {n}"), |e| rgb_effect_label(e))
+        };
+        let pct = |v: u8, of: u8| (u16::from(v) * 100 + u16::from(of) / 2) / u16::from(of.max(1));
+        if a.effect != b.effect {
+            lines.push(format!(
+                "Beleuchtung: {} → {}",
+                effect(b.effect),
+                effect(a.effect)
+            ));
+        }
+        if a.brightness != b.brightness {
+            lines.push(format!(
+                "Helligkeit: {} % → {} %",
+                pct(b.brightness, max),
+                pct(a.brightness, max)
+            ));
+        }
+        if a.speed != b.speed {
+            lines.push(format!(
+                "Tempo: {} % → {} %",
+                pct(b.speed, 255),
+                pct(a.speed, 255)
+            ));
+        }
+        if (a.hue, a.saturation) != (b.hue, b.saturation) {
+            lines.push(format!(
+                "Farbe: {} → {}",
+                rgb_color_text(b.hue, b.saturation),
+                rgb_color_text(a.hue, a.saturation)
+            ));
+        }
+    }
     if let Some(cap) = keymap::KeymapCap::find(capabilities)
         && before.keymap.len() == after.keymap.len()
     {
@@ -528,14 +574,114 @@ pub fn wanted(
         // So do the keyboard cards.
         backlight: current.backlight,
         media_keys: current.media_keys,
-        // And the keymap editor.
+        // And the keymap editor and the RGB card.
         keymap: current.keymap.clone(),
+        rgb: current.rgb,
     }
+}
+
+/// German name of an RGB matrix effect (the layout files name them in
+/// English).
+pub fn rgb_effect_label(name: &str) -> String {
+    match name {
+        "Off" => "Aus",
+        "Solid color" => "Einfarbig",
+        "Breathing" => "Atmen",
+        "Color cycle" => "Farbwechsel",
+        "Color wave left to right" => "Farbwelle links → rechts",
+        "Color wave top to bottom" => "Farbwelle oben → unten",
+        "Rainbow chevron" => "Regenbogen-Pfeile",
+        "Color rings outward" => "Farbringe nach außen",
+        "Color rings outward, dual" => "Farbringe doppelt",
+        "Pinwheel" => "Windrad",
+        "Spiral" => "Spirale",
+        "Dual beacon" => "Doppel-Leuchtturm",
+        "Rainbow beacon" => "Regenbogen-Leuchtturm",
+        "Raindrops" => "Regentropfen",
+        "Typing heatmap" => "Tipp-Wärmebild",
+        "Reactive, simple" => "Reaktiv, einfach",
+        "Reactive" => "Reaktiv",
+        "Reactive nexus" => "Reaktiv, Kreuz",
+        "Multisplash" => "Mehrfach-Spritzer",
+        other => other,
+    }
+    .to_owned()
+}
+
+/// Screen colour of an RGB matrix hue and saturation (0-255 each) at full
+/// brightness.
+pub fn hue_sat_to_rgb(hue: u8, saturation: u8) -> [u8; 3] {
+    let h = f32::from(hue) / 255.0 * 6.0;
+    let s = f32::from(saturation) / 255.0;
+    let sector = (h.floor() as i32).rem_euclid(6);
+    let f = h - h.floor();
+    let (p, q, t) = (1.0 - s, 1.0 - s * f, 1.0 - s * (1.0 - f));
+    let (r, g, b) = match sector {
+        0 => (1.0, t, p),
+        1 => (q, 1.0, p),
+        2 => (p, 1.0, t),
+        3 => (p, q, 1.0),
+        4 => (t, p, 1.0),
+        _ => (1.0, p, q),
+    };
+    [r, g, b].map(|v: f32| (v * 255.0).round() as u8)
+}
+
+/// Hue and saturation (0-255 each) of a screen colour; its brightness is
+/// the card's own slider.
+pub fn rgb_to_hue_sat([r, g, b]: [u8; 3]) -> (u8, u8) {
+    let (r, g, b) = (f32::from(r), f32::from(g), f32::from(b));
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    if max == 0.0 {
+        return (0, 0);
+    }
+    let d = max - min;
+    let saturation = d / max;
+    let hue = if d == 0.0 {
+        0.0
+    } else if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    (
+        ((hue / 6.0 * 255.0).round() as u16 % 256) as u8,
+        (saturation * 255.0).round() as u8,
+    )
+}
+
+fn rgb_color_text(hue: u8, saturation: u8) -> String {
+    format!(
+        "Farbton {}°, Sättigung {} %",
+        (u16::from(hue) * 360 + 127) / 255,
+        percent(saturation)
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rgb_colours_round_trip() {
+        for (h, s) in [(0, 255), (71, 1), (85, 255), (170, 128), (0, 0), (254, 200)] {
+            let (h2, s2) = rgb_to_hue_sat(hue_sat_to_rgb(h, s));
+            assert!(s2.abs_diff(s) <= 1, "{h} {s} -> {h2} {s2}");
+            if s > 20 {
+                assert!(
+                    h2.abs_diff(h) <= 1 || h2.abs_diff(h) >= 254,
+                    "{h} {s} -> {h2}"
+                );
+            }
+        }
+        assert_eq!(hue_sat_to_rgb(0, 255), [255, 0, 0]);
+        assert_eq!(rgb_to_hue_sat([255, 0, 0]), (0, 255));
+        assert_eq!(rgb_effect_label("Solid color"), "Einfarbig");
+        assert_eq!(rgb_effect_label("Something new"), "Something new");
+    }
 
     fn settings(stages: &[u32], active: usize, hz: u16) -> DeviceSettings {
         DeviceSettings {

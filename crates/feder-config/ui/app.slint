@@ -3,11 +3,11 @@
 // The device pages are generated from capability "cards": the Rust side
 // builds one `Card` per capability and this file renders each kind.
 
-import { Palette, ScrollView } from "std-widgets.slint";
+import { ComboBox, Palette, ScrollView } from "std-widgets.slint";
 
 export enum DeviceKind { mouse, keyboard, headset }
 
-export enum CardKind { dpi, polling, lighting, buttons, keymap, profiles, backlight, fnlock, noise, equalizer, gestures }
+export enum CardKind { dpi, polling, lighting, rgb, buttons, keymap, profiles, backlight, fnlock, noise, equalizer, gestures }
 
 export struct DeviceItem {
     name: string,
@@ -758,6 +758,155 @@ component ZoneLightRow inherits VerticalLayout {
         }
         Text {
             text: round(root.level) + " %";
+            min-width: 44px;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+}
+
+// Keyboard RGB card: `card.options` are the effects (index = effect number,
+// 0 = off), `card.maximum` the highest brightness, `card.colors` the palette.
+component RgbContent inherits VerticalLayout {
+    in property <Card> card;
+    in-out property <int> effect;
+    in-out property <float> level;
+    in-out property <float> speed;
+    in-out property <color> tint;
+    callback edited();
+    property <bool> wheel-open;
+    changed level => {
+        root.edited();
+    }
+    changed speed => {
+        root.edited();
+    }
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 16px;
+        Text {
+            text: "Effekt";
+            min-width: 120px;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        ComboBox {
+            min-width: 260px;
+            model: root.card.options;
+            current-index <=> root.effect;
+            selected => {
+                root.edited();
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+    if root.effect != 0: HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        Text {
+            text: "Farbe";
+            min-width: 126px;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        for c in root.card.colors: Swatch {
+            swatch: c;
+            selected: c == root.tint && !root.wheel-open;
+            clicked => {
+                root.wheel-open = false;
+                root.tint = c;
+                root.edited();
+            }
+        }
+        WheelSwatch {
+            selected: root.wheel-open;
+            clicked => {
+                root.wheel-open = !root.wheel-open;
+            }
+        }
+    }
+    if root.effect != 0 && root.wheel-open: HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+        padding-left: 136px;
+        ColorWheel {
+            value: root.tint;
+            picked(c) => {
+                root.tint = c;
+                root.edited();
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 8px;
+                background: root.tint;
+                border-width: 1px;
+                border-color: Theme.stroke;
+            }
+            Text {
+                text: "Eigene Farbe";
+                font-size: 12px;
+                color: Theme.subtle;
+            }
+        }
+    }
+    if root.effect != 0: HorizontalLayout {
+        spacing: 16px;
+        Text {
+            text: "Helligkeit";
+            min-width: 120px;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        FSlider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: root.card.maximum;
+            step: 1;
+            value <=> root.level;
+        }
+        Text {
+            text: round(root.level / max(root.card.maximum, 1) * 100) + " %";
+            min-width: 44px;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+    if root.effect > 1: HorizontalLayout {
+        spacing: 16px;
+        Text {
+            text: "Tempo";
+            min-width: 120px;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        FSlider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: 255;
+            step: 1;
+            value <=> root.speed;
+        }
+        Text {
+            text: round(root.speed / 255 * 100) + " %";
             min-width: 44px;
             font-size: 13px;
             color: Theme.text;
@@ -1683,6 +1832,12 @@ export component AppWindow inherits Window {
     in-out property <[int]> edit-light-effect;
     in-out property <[color]> edit-light-color;
     in-out property <[float]> edit-light-level;
+    // Keyboard RGB lighting: effect number, brightness and speed in device
+    // units, colour at full brightness.
+    in-out property <int> edit-rgb-effect;
+    in-out property <float> edit-rgb-level;
+    in-out property <float> edit-rgb-speed;
+    in-out property <color> edit-rgb-color;
     // Keyboard: backlight mode (0 off, 1 automatic, 2 fixed), level (1-based)
     // and whether F1-F12 send their special functions without Fn.
     in-out property <int> edit-backlight-mode: 1;
@@ -1913,6 +2068,20 @@ export component AppWindow inherits Window {
                             Segmented {
                                 options: card.options;
                                 selected: card.selected;
+                            }
+                        }
+                        if card.kind == CardKind.rgb: CardFrame {
+                            title: card.title;
+                            subtitle: card.subtitle;
+                            RgbContent {
+                                card: card;
+                                effect <=> root.edit-rgb-effect;
+                                level <=> root.edit-rgb-level;
+                                speed <=> root.edit-rgb-speed;
+                                tint <=> root.edit-rgb-color;
+                                edited => {
+                                    root.edited();
+                                }
                             }
                         }
                         if card.kind == CardKind.lighting: CardFrame {

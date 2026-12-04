@@ -36,6 +36,9 @@ struct State {
     watcher: Option<HidWatcher>,
     editor: ButtonEditor,
     keys: KeymapEditor,
+    /// RGB card: the colour shown for the device's hue and saturation, so an
+    /// untouched colour keeps the exact stored values.
+    rgb_shown: Option<(Color, u8, u8)>,
 }
 
 /// Edit state of the keymap editor for the selected device.
@@ -672,7 +675,7 @@ fn show_message(app: &AppWindow, text: &str, tone: Tone) {
 
 /// Shows device `index` with its current values and no pending edits.
 fn show_device(app: &AppWindow, index: usize) {
-    let (editor, keymap_editor) = STATE.with(|s| {
+    let (editor, keymap_editor, rgb_shown) = STATE.with(|s| {
         let mut state = s.borrow_mut();
         let index = index.min(state.devices.len().saturating_sub(1));
         state.selected = index;
@@ -682,10 +685,11 @@ fn show_device(app: &AppWindow, index: usize) {
         let Some(device) = state.devices.get(index) else {
             app.set_cards(model(Vec::new()));
             app.set_can_restore(false);
-            return (ButtonEditor::default(), KeymapEditor::default());
+            return (ButtonEditor::default(), KeymapEditor::default(), None);
         };
         let mut editor = ButtonEditor::default();
         let mut keymap_editor = KeymapEditor::default();
+        let mut rgb_shown = None;
         match &device.settings {
             Ok(settings) => {
                 let (stages, active, polling, lights) =
@@ -700,6 +704,14 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_edit_backlight_mode(mode);
                 app.set_edit_backlight_level(level);
                 app.set_edit_media_keys(media);
+                if let Some(rgb) = settings.rgb {
+                    let shown = color(view::hue_sat_to_rgb(rgb.hue, rgb.saturation));
+                    app.set_edit_rgb_effect(i32::from(rgb.effect));
+                    app.set_edit_rgb_level(f32::from(rgb.brightness));
+                    app.set_edit_rgb_speed(f32::from(rgb.speed));
+                    app.set_edit_rgb_color(shown);
+                    rgb_shown = Some((shown, rgb.hue, rgb.saturation));
+                }
                 app.set_cards(model(cards(device)));
                 editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
                 keymap_editor = KeymapEditor::load(&settings.keymap);
@@ -729,12 +741,13 @@ fn show_device(app: &AppWindow, index: usize) {
                 .unwrap_or_default()
                 .into(),
         );
-        (editor, keymap_editor)
+        (editor, keymap_editor, rgb_shown)
     });
     STATE.with(|s| {
         let mut state = s.borrow_mut();
         state.editor = editor;
         state.keys = keymap_editor;
+        state.rgb_shown = rgb_shown;
     });
     show_buttons(app);
     show_keymap(app);
@@ -767,6 +780,21 @@ fn wanted(app: &AppWindow) -> Option<feder_core::DeviceSettings> {
         }
         if !state.keys.edits.is_empty() {
             wanted.keymap = state.keys.edits.clone();
+        }
+        if let (Some(rgb), Some((shown, hue, saturation))) = (current.rgb, state.rgb_shown) {
+            let tint = app.get_edit_rgb_color();
+            let (hue, saturation) = if tint == shown {
+                (hue, saturation)
+            } else {
+                view::rgb_to_hue_sat([tint.red(), tint.green(), tint.blue()])
+            };
+            wanted.rgb = Some(feder_core::RgbLight {
+                effect: u8::try_from(app.get_edit_rgb_effect()).unwrap_or(rgb.effect),
+                brightness: app.get_edit_rgb_level().round().clamp(0.0, 255.0) as u8,
+                speed: app.get_edit_rgb_speed().round().clamp(0.0, 255.0) as u8,
+                hue,
+                saturation,
+            });
         }
         (wanted.backlight, wanted.media_keys) = view::keyboard_wanted(
             app.get_edit_backlight_mode(),
@@ -892,6 +920,23 @@ fn palette(d: &DeviceView) -> Vec<Color> {
     colors.into_iter().map(color).collect()
 }
 
+/// The palette plus the keyboard's current colour.
+fn rgb_palette(d: &DeviceView) -> Vec<Color> {
+    let mut colors: Vec<[u8; 3]> = d
+        .settings
+        .as_ref()
+        .ok()
+        .and_then(|s| s.rgb)
+        .map(|rgb| vec![view::hue_sat_to_rgb(rgb.hue, rgb.saturation)])
+        .unwrap_or_default();
+    for c in view::PALETTE {
+        if !colors.contains(&c) {
+            colors.push(c);
+        }
+    }
+    colors.into_iter().map(color).collect()
+}
+
 fn cards(d: &DeviceView) -> Vec<Card> {
     d.capabilities
         .iter()
@@ -946,6 +991,22 @@ fn cards(d: &DeviceView) -> Vec<Card> {
                 maximum: f32::from(*levels),
                 ..Default::default()
             }),
+            Capability::RgbMatrix {
+                effects,
+                max_brightness,
+            } => {
+                let names: Vec<String> = effects.iter().map(|e| view::rgb_effect_label(e)).collect();
+                let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+                Some(Card {
+                    kind: CardKind::Rgb,
+                    title: "Beleuchtung".into(),
+                    subtitle: "Effekt, Farbe, Helligkeit und Tempo; die Tastatur speichert sie selbst".into(),
+                    options: texts(&refs),
+                    maximum: f32::from(*max_brightness),
+                    colors: model(rgb_palette(d)),
+                    ..Default::default()
+                })
+            }
             Capability::Keymap { .. } => Some(Card {
                 kind: CardKind::Keymap,
                 title: "Tastenbelegung".into(),

@@ -304,7 +304,7 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                         "Aktion je Ohrhörer und Geste",
                     )
                 },
-                Capability::Keymap { .. } => return None,
+                Capability::Keymap { .. } | Capability::RgbMatrix { .. } => return None,
             })
         })
         .collect()

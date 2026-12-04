@@ -61,3 +61,32 @@ keys = [
 1 = "Bluetooth 2"
 2 = "Bluetooth 3"
 3 = "2,4 GHz"
+
+# RGB matrix lighting (VIA custom channel 3). Effect numbers and the
+# brightness range 0-200 come from the community definition; the names are
+# Feder's own wording of QMK's effect names.
+# LICENSE-REVIEW: effect numbers and brightness range from the community GX87
+# VIA definition, which has no license (facts only, no file used).
+[lighting]
+max_brightness = 200
+effects = [
+    "Off",
+    "Solid color",
+    "Breathing",
+    "Color cycle",
+    "Color wave left to right",
+    "Color wave top to bottom",
+    "Rainbow chevron",
+    "Color rings outward",
+    "Color rings outward, dual",
+    "Pinwheel",
+    "Spiral",
+    "Dual beacon",
+    "Rainbow beacon",
+    "Raindrops",
+    "Typing heatmap",
+    "Reactive, simple",
+    "Reactive",
+    "Reactive nexus",
+    "Multisplash",
+]

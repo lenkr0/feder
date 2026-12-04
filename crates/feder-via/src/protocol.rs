@@ -119,6 +119,22 @@ pub fn set_keycode_request(layer: u8, row: u8, col: u8, code: u16) -> [u8; REPOR
     r
 }
 
+/// The request that sets one RGB matrix value (with report ID 0); it takes
+/// effect at once but is lost at power-off until [`custom_save_request`].
+pub fn custom_set_request(value_id: u8, value: &[u8]) -> [u8; REPORT_LEN + 1] {
+    let mut r = [0u8; REPORT_LEN + 1];
+    r[1..4].copy_from_slice(&[CUSTOM_SET, CHANNEL_RGB_MATRIX, value_id]);
+    r[4..4 + value.len()].copy_from_slice(value);
+    r
+}
+
+/// The request that stores the RGB matrix values in the EEPROM.
+pub fn custom_save_request() -> [u8; REPORT_LEN + 1] {
+    let mut r = [0u8; REPORT_LEN + 1];
+    r[1..3].copy_from_slice(&[CUSTOM_SAVE, CHANNEL_RGB_MATRIX]);
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
