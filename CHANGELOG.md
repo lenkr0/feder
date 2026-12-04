@@ -6,6 +6,8 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
 ### Changed
 
 - New look for the configuration window in the style of shadcn/ui: neutral

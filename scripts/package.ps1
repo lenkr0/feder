@@ -74,5 +74,7 @@ $notes += ''
 $notes += 'The executables are not code-signed yet; Windows SmartScreen may warn on first start ("More info" -> "Run anyway").'
 $notes | Set-Content -Encoding utf8 (Join-Path $dist 'release-notes.md')
 
+# The exes also go into dist on their own: the updater loads them one by one.
+foreach ($exe in $exes) { Copy-Item (Join-Path $stage $exe) $dist }
 Remove-Item -Recurse -Force $stage
 Get-ChildItem $dist | Select-Object Name, @{ n = 'KB'; e = { [int]($_.Length / 1KB) } } | Format-Table -AutoSize
