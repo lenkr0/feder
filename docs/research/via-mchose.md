@@ -81,3 +81,7 @@ Physical layout needs a VIA definition JSON (matrix → key positions); the prot
 2. Does the GX87 firmware implement 0x0B / 0x0A? (**Never probe.**)
 3. BLE Battery Service on the GX87?
 4. VIA protocol version and layer count reported by the GX87.
+
+Answered on the user's keyboard (product string "MCHOSE GX87", 2026-11-27 and 2026-12-04): on the
+cable it is `FFFE:006F` with VIA on interface 1, protocol 12, 4 layers, 6 × 18 matrix; keymap
+writes work. Whether it is the Ultra model is not known. See `docs/protocols/via.md`.

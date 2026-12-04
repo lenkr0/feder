@@ -43,6 +43,17 @@ All notable changes to Feder are documented here. The format follows
   it. While the window is open it pings sleeping devices every 3 seconds and
   reads them as soon as they answer, without reopening the window. Tested
   with the MX Keys S over Bolt.
+- VIA keyboards, starting with the MCHOSE GX87 on a USB cable. `feder-probe`
+  reads the protocol version, layers, keymap and RGB settings (never the
+  macros, which may hold typed text). The configuration window shows the
+  keymap of every layer as a keyboard drawing; a key can be set to another
+  key (also with Ctrl/Shift/Alt/Win), a modifier, a media, system or
+  lighting function, "transparent" or nothing. Layer keys such as Fn stay
+  locked; bootloader, reboot and debug keycodes and the keymap, EEPROM and
+  macro resets are never sent. Tested on the device: write, unplug and plug
+  in, undo.
+- Key names use the character a key types, so dead keys show `^` and `´`
+  instead of their Windows names.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
   or the oldest backup (`%APPDATA%\Feder\backups`).
 - The window follows plugging and unplugging, cannot close during a write
