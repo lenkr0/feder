@@ -60,6 +60,15 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(instance)
     };
 
+    // From the Start menu: the battery display belongs to Feder, so the tray
+    // starts along if it is not running.
+    if !demo
+        && std::env::args().any(|a| a == feder_win::install::START_TRAY)
+        && !coordination::tray_running()
+    {
+        start_tray();
+    }
+
     // `--theme=light|dark` overrides the setting (screenshots, tests).
     let scheme = match std::env::args()
         .find_map(|a| a.strip_prefix("--theme=").map(str::to_owned))
@@ -119,6 +128,20 @@ fn main() -> Result<(), slint::PlatformError> {
         coordination::request_tray_refresh();
     }
     Ok(())
+}
+
+/// Starts `feder-tray.exe` from this window's folder.
+fn start_tray() {
+    let Some(tray) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("feder-tray.exe")))
+    else {
+        return;
+    };
+    match std::process::Command::new(&tray).spawn() {
+        Ok(_) => log::info!("started {}", tray.display()),
+        Err(e) => log::warn!("cannot start {}: {e}", tray.display()),
+    }
 }
 
 /// The software renderer on winit with a frameless window that keeps the
