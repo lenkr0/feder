@@ -7,8 +7,9 @@ use std::ptr;
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD,
-    RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW,
+    RegSetKeyValueW,
 };
 
 use crate::to_wide;
@@ -188,6 +189,36 @@ pub fn write_string(subkey: &str, value: &str, data: &str) -> io::Result<()> {
             bytes,
         )
     };
+    check(rc)
+}
+
+/// Writes a `REG_DWORD` value, creating the key if needed.
+pub fn write_dword(subkey: &str, value: &str, data: u32) -> io::Result<()> {
+    let subkey = to_wide(subkey);
+    let value = to_wide(value);
+    // SAFETY: all pointers are valid; the data is one u32.
+    let rc = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            REG_DWORD,
+            (&data as *const u32).cast::<c_void>(),
+            4,
+        )
+    };
+    check(rc)
+}
+
+/// Deletes a key with all its values and subkeys. A missing key is not an
+/// error.
+pub fn delete_tree(subkey: &str) -> io::Result<()> {
+    let subkey = to_wide(subkey);
+    // SAFETY: `subkey` is NUL-terminated.
+    let rc = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, subkey.as_ptr()) };
+    if rc == ERROR_FILE_NOT_FOUND {
+        return Ok(());
+    }
     check(rc)
 }
 

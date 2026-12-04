@@ -191,6 +191,9 @@ pub fn install(stage: &Path, manifest: &Manifest, target: &Path) -> Result<(), U
         }
         return Err(e.into());
     }
+    // An installed copy (Feder Setup) shows the new version under
+    // "Installed apps".
+    crate::install::update_version(target, &manifest.version.to_string());
     Ok(())
 }
 

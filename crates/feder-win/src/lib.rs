@@ -12,6 +12,7 @@ pub mod crypto;
 pub mod dialog;
 pub mod hid;
 pub mod http;
+pub mod install;
 pub mod keys;
 pub mod paths;
 pub mod process;
