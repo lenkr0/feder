@@ -46,7 +46,7 @@ Taskleiste → Andere Symbole der Taskleiste* ein.
 | Razer Naga V2 HyperSpeed | ja | DPI, Abfragerate, 12 Seitentasten | Akku im Tray; DPI-Stufen und Abfragerate einstellbar; Tasten-Editor (erste Belegung am Gerät geprüft) |
 | Razer Naga X | – (Kabel) | DPI, Abfragerate, Beleuchtung, 12 Seitentasten | DPI-Stufen, Abfragerate und Beleuchtung einstellbar; Tasten-Editor (erster Test am Gerät steht aus) |
 | Razer DeathAdder Essential (inkl. 2021) | – (Kabel) | DPI, Abfragerate, Beleuchtung | Modell 2021: DPI-Stufen, Abfragerate und Beleuchtung einstellbar |
-| MCHOSE GX87 (VIA) | geplant (Phase 10) | Tastenbelegung, Beleuchtung | Tastenbelegung aller vier Ebenen per USB-Kabel einstellbar; Beleuchtung folgt |
+| MCHOSE GX87 (VIA) | geplant (Phase 10) | Tastenbelegung, Beleuchtung | Tastenbelegung aller vier Ebenen und Beleuchtung (Effekt, Farbe, Helligkeit, Tempo) per USB-Kabel einstellbar |
 | Sennheiser MOMENTUM 4 | ja | Geräuschunterdrückung | Akku im Tray funktioniert; Einstellungen in Phase 9 |
 | EarFun Free Pro 3 | ja | EQ, Gesten, Akku links/rechts/Case | Akku im Tray funktioniert; Einstellungen in Phase 9 |
 | Andere Bluetooth-Kopfhörer | ja, wenn sie Windows ihren Akku melden | – | funktioniert ohne Datenbank-Eintrag |

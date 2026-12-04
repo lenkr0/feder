@@ -43,7 +43,7 @@ Other system tray icons*.
 | Razer Naga V2 HyperSpeed | yes | DPI, polling rate, 12 side buttons | battery in the tray; DPI stages and polling rate configurable; button editor (first assignment tested) |
 | Razer Naga X | – (wired) | DPI, polling rate, lighting, 12 side buttons | DPI stages, polling rate and lighting configurable; button editor (first test on the device pending) |
 | Razer DeathAdder Essential (incl. 2021) | – (wired) | DPI, polling rate, lighting | 2021 model: DPI stages, polling rate and lighting configurable |
-| MCHOSE GX87 (VIA) | planned (phase 10) | keymap, lighting | keymap of all four layers configurable over the USB cable; lighting next |
+| MCHOSE GX87 (VIA) | planned (phase 10) | keymap, lighting | keymap of all four layers and lighting (effect, colour, brightness, speed) configurable over the USB cable |
 | Sennheiser MOMENTUM 4 | yes | noise cancelling | battery in tray works; settings in phase 9 |
 | EarFun Free Pro 3 | yes | EQ, gestures, battery left/right/case | battery in tray works; settings in phase 9 |
 | Other Bluetooth headsets | yes, if they report their battery to Windows | – | works without a database entry |

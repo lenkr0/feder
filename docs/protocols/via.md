@@ -38,3 +38,16 @@ Approved by the user and written from the configuration window.
 | Effect | Fn+P opened the Windows calculator, also after unplugging and plugging in the keyboard (stored in EEPROM). |
 | Undo | "Letzte Änderung rückgängig" wrote `05 01 02 0A 00 01` (transparent). A read-only capture afterwards matched the factory capture byte for byte. |
 | Keycode numbers | 0x00B2 (calculator, protocol 12) confirmed by pressing the key; the other numbers in the factory keymap follow QMK's protocol-12 tables and are not yet confirmed one by one. |
+
+## MCHOSE GX87: RGB lighting write (2026-12-04)
+
+Approved by the user and written from the configuration window. Effect numbers 0-18 and the
+brightness range 0-200 come from the community definition (see `docs/research/via-mchose.md`).
+
+| Step | Detail |
+|---|---|
+| Read | 0x08 custom get on channel 3: value 1 brightness, 2 effect, 3 speed (one byte each at reply byte 3), 4 colour (hue, saturation at bytes 3-4). Factory: brightness 135, effect 1 (solid colour), speed 51, hue 71, saturation 1 = white. |
+| Write | 0x07 custom set `07 03 04 00 FF` (colour: hue 0, saturation 255) changed the keys to red at once; 0x09 custom save `09 03` stored it. Both replies repeat the request bytes. |
+| Effect | The keyboard stayed red after unplugging and plugging it in. |
+| Read back | Hue 0, saturation 255 right after the write. |
+| Undo | "Letzte Änderung rückgängig" wrote `07 03 04 47 01` and `09 03`; the keyboard was white again, and a read-only capture afterwards matched the factory capture byte for byte (keymap and lighting). |

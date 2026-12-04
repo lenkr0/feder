@@ -84,4 +84,4 @@ Physical layout needs a VIA definition JSON (matrix → key positions); the prot
 
 Answered on the user's keyboard (product string "MCHOSE GX87", 2026-11-27 and 2026-12-04): on the
 cable it is `FFFE:006F` with VIA on interface 1, protocol 12, 4 layers, 6 × 18 matrix; keymap
-writes work. Whether it is the Ultra model is not known. See `docs/protocols/via.md`.
+and RGB matrix writes (custom channel 3, saved with 0x09) work. Whether it is the Ultra model is not known. See `docs/protocols/via.md`.

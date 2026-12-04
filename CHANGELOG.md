@@ -52,6 +52,10 @@ All notable changes to Feder are documented here. The format follows
   locked; bootloader, reboot and debug keycodes and the keymap, EEPROM and
   macro resets are never sent. Tested on the device: write, unplug and plug
   in, undo.
+- RGB lighting of the MCHOSE GX87: effect (19 effects including off),
+  colour, brightness and speed. Values take effect at once and are then
+  saved in the keyboard. Tested on the device: red, unplug and plug in,
+  undo.
 - Key names use the character a key types, so dead keys show `^` and `´`
   instead of their Windows names.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest
