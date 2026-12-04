@@ -97,6 +97,9 @@ pub struct DeviceSettings {
     /// brightness, ...) without Fn, and Fn + F-key sends F1-F12; `false`:
     /// the other way round.
     pub media_keys: Option<bool>,
+    /// Keyboard keymap: one keycode per matrix position, layer by layer and
+    /// row by row (empty: not configurable).
+    pub keymap: Vec<u16>,
 }
 
 impl DeviceSettings {
@@ -109,6 +112,7 @@ impl DeviceSettings {
             && self.buttons == other.buttons
             && self.backlight == other.backlight
             && self.media_keys == other.media_keys
+            && self.keymap == other.keymap
             && self.lighting.len() == other.lighting.len()
             && self
                 .lighting
@@ -217,6 +221,22 @@ impl DeviceSettings {
         }
         if self.media_keys.is_some() && !capabilities.contains(&Capability::FnLock) {
             return Err(Error::Unsupported);
+        }
+        if !self.keymap.is_empty() {
+            let Some(size) = capabilities.iter().find_map(|c| match c {
+                Capability::Keymap {
+                    rows, cols, layers, ..
+                } => Some(usize::from(*rows) * usize::from(*cols) * layers.len()),
+                _ => None,
+            }) else {
+                return Err(Error::Unsupported);
+            };
+            if self.keymap.len() != size {
+                return Err(Error::InvalidData(format!(
+                    "{} keycodes, the keymap has {size}",
+                    self.keymap.len()
+                )));
+            }
         }
         if let Some(hz) = self.polling_hz {
             let ok = capabilities.iter().any(
@@ -556,6 +576,27 @@ mod tests {
             media_keys: Some(true),
             ..DeviceSettings::default()
         }));
+    }
+
+    #[test]
+    fn keymap_validation() {
+        let caps = vec![Capability::Keymap {
+            rows: 2,
+            cols: 3,
+            layers: vec!["Base".into(), "Fn".into()],
+            keys: Vec::new(),
+            keycodes: 12,
+            custom: Vec::new(),
+        }];
+        let mut s = DeviceSettings {
+            keymap: vec![4; 12],
+            ..DeviceSettings::default()
+        };
+        assert!(s.validate(&caps).is_ok());
+        assert!(s.validate(&[]).is_err(), "no keymap");
+        s.keymap.pop();
+        assert!(s.validate(&caps).is_err(), "11 of 12 keycodes");
+        assert!(!s.matches(&DeviceSettings::default()));
     }
 
     #[test]

@@ -136,6 +136,11 @@ fn find_backup(dir: &Path, device: &dyn ConfigDevice, original: bool) -> Option<
         {
             first.settings.buttons = b.settings.buttons.clone();
         }
+        if first.settings.keymap.is_empty()
+            && let Some(b) = rest.iter().find(|b| !b.settings.keymap.is_empty())
+        {
+            first.settings.keymap = b.settings.keymap.clone();
+        }
     }
     Some((path, first))
 }
@@ -177,6 +182,7 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 log::info!("old devices closed");
                 devices = feder_razer::config::find(&provider);
                 devices.extend(feder_hidpp::config::find(&provider));
+                devices.extend(feder_via::config::find(&provider));
                 log::info!("{} configurable devices", devices.len());
                 let views = devices
                     .iter_mut()

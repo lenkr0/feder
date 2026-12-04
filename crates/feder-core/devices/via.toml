@@ -9,8 +9,11 @@ short_name = "GX87"
 vendor = "MCHOSE"
 kind = "keyboard"
 family = "via"
-status = "research"
+status = "verified"
 # VID 0xFFFE is shared by many hobby keyboards, so the product string is checked as well.
 match = [{ usb = "FFFE:006F", usage_page = 0xFF60, product = "GX87" }]
 expect = ["keymap", "lighting", "battery"]
-notes = "IDs from a community VIA definition. GX87 Ultra IDs unverified. Battery via 2.4 GHz receiver: phase 10."
+# Matrix size first taken from the community VIA definition (facts only),
+# confirmed by reading the keymap (docs/protocols/via.md).
+via = { rows = 6, cols = 18 }
+notes = "Cable IDs, VIA protocol 12 and keymap writes confirmed 2026-12-04. Battery via 2.4 GHz receiver: phase 10."

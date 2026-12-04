@@ -999,6 +999,7 @@ dependencies = [
  "feder-core",
  "feder-hidpp",
  "feder-razer",
+ "feder-via",
  "feder-win",
  "log",
  "slint",
@@ -1029,6 +1030,7 @@ dependencies = [
  "feder-core",
  "feder-hidpp",
  "feder-razer",
+ "feder-via",
  "feder-win",
  "log",
 ]
@@ -1052,6 +1054,16 @@ dependencies = [
  "feder-win",
  "log",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "feder-via"
+version = "0.1.0"
+dependencies = [
+ "feder-core",
+ "log",
+ "serde",
+ "toml",
 ]
 
 [[package]]

@@ -22,6 +22,18 @@ pub struct LightZone {
     pub rgb: bool,
 }
 
+/// One physical key of a keyboard: its place in the key matrix and in the
+/// drawing. Positions and sizes are in quarters of a standard key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeySlot {
+    pub row: u8,
+    pub col: u8,
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+}
+
 /// Something a device can do. The config GUI is generated from this list:
 /// it shows exactly the controls for the capabilities a device reports.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +61,19 @@ pub enum Capability {
     /// Profiles stored in the device.
     OnboardProfiles { count: u8 },
     /// Remappable keyboard matrix (e.g. VIA).
-    Keymap { layers: u8, rows: u8, cols: u8 },
+    Keymap {
+        rows: u8,
+        cols: u8,
+        /// Layer names ("Windows", "Windows + Fn", ...); their number is the
+        /// number of layers.
+        layers: Vec<String>,
+        /// The physical keys.
+        keys: Vec<KeySlot>,
+        /// VIA protocol version, which defines the keycode numbers.
+        keycodes: u16,
+        /// Names of keyboard-specific keycodes, by number.
+        custom: Vec<(u8, String)>,
+    },
     /// Keyboard backlight with a number of levels.
     Backlight { levels: u8 },
     /// Switchable Fn lock.

@@ -11,8 +11,9 @@ use feder_win::watch::HidWatcher;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode};
 
 use crate::buttons;
+use crate::keymap::{self, KeymapCap};
 use crate::ui::{
-    AppWindow, ButtonItem, Card, CardKind, DeviceItem, DeviceKind, PlanView, StepView,
+    AppWindow, ButtonItem, Card, CardKind, DeviceItem, DeviceKind, KeyView, PlanView, StepView,
 };
 use crate::view;
 use crate::worker::{self, Command, DeviceView, Event, PlanText, Tone};
@@ -34,6 +35,47 @@ struct State {
     commands: Option<Sender<Command>>,
     watcher: Option<HidWatcher>,
     editor: ButtonEditor,
+    keys: KeymapEditor,
+}
+
+/// Edit state of the keymap editor for the selected device.
+#[derive(Default)]
+struct KeymapEditor {
+    /// Keycodes as read and as edited (all layers).
+    original: Vec<u16>,
+    edits: Vec<u16>,
+    layer: usize,
+    /// Index into the capability's key list.
+    selected: Option<usize>,
+    /// Kind picked in the editor before a key was recorded.
+    pending_kind: Option<i32>,
+}
+
+impl KeymapEditor {
+    fn load(keymap: &[u16]) -> Self {
+        KeymapEditor {
+            original: keymap.to_vec(),
+            edits: keymap.to_vec(),
+            ..KeymapEditor::default()
+        }
+    }
+
+    /// Keymap index of the selected key on the current layer.
+    fn selected_index(&self, cap: &KeymapCap) -> Option<usize> {
+        let key = cap.keys.get(self.selected?)?;
+        Some(cap.index(self.layer, key.row, key.col)).filter(|&i| i < self.edits.len())
+    }
+
+    fn set(&mut self, cap: &KeymapCap, code: u16) {
+        let Some(i) = self.selected_index(cap) else {
+            return;
+        };
+        if cap.locked(self.original[i]) {
+            return;
+        }
+        self.edits[i] = code;
+        self.pending_kind = None;
+    }
 }
 
 /// Edit state of the button editor for the selected device.
@@ -270,6 +312,71 @@ pub fn start(app: &AppWindow) -> (Sender<Command>, std::thread::JoinHandle<()>) 
     });
 
     let weak = app.as_weak();
+    app.on_keymap_layer_changed(move |layer| {
+        let Some(app) = weak.upgrade() else { return };
+        keys(|e, _| {
+            e.layer = usize::try_from(layer).unwrap_or(0);
+            e.pending_kind = None;
+        });
+        show_keymap(&app);
+    });
+    let weak = app.as_weak();
+    app.on_keymap_select(move |i| {
+        let Some(app) = weak.upgrade() else { return };
+        keys(|e, _| {
+            e.selected = usize::try_from(i).ok();
+            e.pending_kind = None;
+        });
+        show_keymap(&app);
+    });
+    let weak = app.as_weak();
+    app.on_keymap_kind_changed(move |pos| {
+        let Some(app) = weak.upgrade() else { return };
+        keys(|e, cap| {
+            let Some(&(kind, _)) = keymap::kinds(e.layer).get(usize::try_from(pos).unwrap_or(0))
+            else {
+                return;
+            };
+            let has_choices = !keymap::choices(kind).is_empty();
+            match keymap::code_for(kind, 0, cap.version) {
+                Some(code) if !has_choices => e.set(cap, code),
+                _ => e.pending_kind = Some(kind),
+            }
+        });
+        show_keymap(&app);
+        update_dirty(&app);
+    });
+    let weak = app.as_weak();
+    app.on_keymap_choice_changed(move |choice| {
+        let Some(app) = weak.upgrade() else { return };
+        let kind = app.get_keymap_kind();
+        keys(|e, cap| {
+            if let Some(code) =
+                keymap::code_for(kind, usize::try_from(choice).unwrap_or(0), cap.version)
+            {
+                e.set(cap, code);
+            }
+        });
+        show_keymap(&app);
+        update_dirty(&app);
+    });
+    let weak = app.as_weak();
+    app.on_keymap_key_recorded(move |text, ctrl, shift, alt, meta| {
+        let Some(app) = weak.upgrade() else { return };
+        let mut done = false;
+        keys(|e, cap| {
+            if let Some(code) = keymap::recorded(&text, ctrl, shift, alt, meta, cap.version) {
+                e.set(cap, code);
+                done = true;
+            }
+        });
+        if done {
+            show_keymap(&app);
+            update_dirty(&app);
+        }
+    });
+
+    let weak = app.as_weak();
     app.on_button_copy_normal(move |modifier| {
         let Some(app) = weak.upgrade() else { return };
         editor(|e| e.copy_normal(u8::try_from(modifier).unwrap_or(0)));
@@ -282,6 +389,117 @@ pub fn start(app: &AppWindow) -> (Sender<Command>, std::thread::JoinHandle<()>) 
 
 fn editor(f: impl FnOnce(&mut ButtonEditor)) {
     STATE.with(|s| f(&mut s.borrow_mut().editor));
+}
+
+/// Runs `f` with the keymap editor and the selected device's keymap
+/// capability.
+fn keys(f: impl FnOnce(&mut KeymapEditor, &KeymapCap)) {
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        let state = &mut *state;
+        let Some(device) = state.devices.get(state.selected) else {
+            return;
+        };
+        if let Some(cap) = KeymapCap::find(&device.capabilities) {
+            f(&mut state.keys, &cap);
+        }
+    });
+}
+
+/// Fills the keymap editor's properties from its state.
+fn show_keymap(app: &AppWindow) {
+    STATE.with(|s| {
+        let state = s.borrow();
+        let e = &state.keys;
+        let Some(cap) = state
+            .devices
+            .get(state.selected)
+            .and_then(|d| KeymapCap::find(&d.capabilities))
+        else {
+            return;
+        };
+        if e.edits.is_empty() {
+            return;
+        }
+        let code_at = |list: &[u16], layer: usize, row: u8, col: u8| {
+            list.get(cap.index(layer, row, col)).copied().unwrap_or(0)
+        };
+        let items: Vec<KeyView> = cap
+            .keys
+            .iter()
+            .map(|k| {
+                let code = code_at(&e.edits, e.layer, k.row, k.col);
+                let original = code_at(&e.original, e.layer, k.row, k.col);
+                let empty = code <= 1;
+                // Transparent keys show the base layer in grey.
+                let label = if code == 1 && e.layer > 0 {
+                    cap.label(code_at(&e.edits, 0, k.row, k.col), true)
+                } else {
+                    cap.label(code, true)
+                };
+                KeyView {
+                    x: f32::from(k.x) / 4.0,
+                    y: f32::from(k.y) / 4.0,
+                    w: f32::from(k.w) / 4.0,
+                    h: f32::from(k.h) / 4.0,
+                    label: label.into(),
+                    faint: empty,
+                    changed: code != original,
+                    locked: cap.locked(original),
+                }
+            })
+            .collect();
+        let width = cap
+            .keys
+            .iter()
+            .map(|k| f32::from(k.x + k.w) / 4.0)
+            .fold(0.0, f32::max);
+        let height = cap
+            .keys
+            .iter()
+            .map(|k| f32::from(k.y + k.h) / 4.0)
+            .fold(0.0, f32::max);
+        app.set_keymap_keys(model(items));
+        app.set_keymap_width(width);
+        app.set_keymap_height(height);
+        let names: Vec<&str> = cap.layers.iter().map(String::as_str).collect();
+        app.set_keymap_layers(texts(&names));
+        app.set_keymap_layer(e.layer as i32);
+        app.set_keymap_selected(e.selected.map_or(-1, |i| i as i32));
+        let kinds = keymap::kinds(e.layer);
+        let kind_names: Vec<&str> = kinds.iter().map(|&(_, n)| n).collect();
+        app.set_keymap_kinds(texts(&kind_names));
+        let Some((key, i)) = e
+            .selected
+            .and_then(|k| cap.keys.get(k))
+            .zip(e.selected_index(&cap))
+        else {
+            app.set_keymap_title(SharedString::new());
+            return;
+        };
+        let code = e.edits[i];
+        let base = cap.label(code_at(&e.original, 0, key.row, key.col), false);
+        let layer = cap.layers.get(e.layer).map_or("", String::as_str);
+        app.set_keymap_title(format!("Taste „{base}“ · {layer}").into());
+        app.set_keymap_current(cap.label(code, false).into());
+        app.set_keymap_locked(cap.locked(e.original[i]));
+        let (kind, choice) = keymap::kind_and_choice(code, cap.version);
+        let kind = e.pending_kind.unwrap_or(kind);
+        app.set_keymap_kind(kind);
+        app.set_keymap_kind_pos(
+            kinds
+                .iter()
+                .position(|&(k, _)| k == kind)
+                .map_or(-1, |p| p as i32),
+        );
+        app.set_keymap_choices(texts(&keymap::choices(kind)));
+        app.set_keymap_choice(if e.pending_kind.is_some() { -1 } else { choice });
+        app.set_keymap_key_label(if kind == keymap::KIND_KEY && e.pending_kind.is_none() {
+            cap.label(code, false).into()
+        } else {
+            SharedString::new()
+        });
+    });
 }
 
 /// Fills the button editor's properties from its state.
@@ -454,7 +672,7 @@ fn show_message(app: &AppWindow, text: &str, tone: Tone) {
 
 /// Shows device `index` with its current values and no pending edits.
 fn show_device(app: &AppWindow, index: usize) {
-    let editor = STATE.with(|s| {
+    let (editor, keymap_editor) = STATE.with(|s| {
         let mut state = s.borrow_mut();
         let index = index.min(state.devices.len().saturating_sub(1));
         state.selected = index;
@@ -464,9 +682,10 @@ fn show_device(app: &AppWindow, index: usize) {
         let Some(device) = state.devices.get(index) else {
             app.set_cards(model(Vec::new()));
             app.set_can_restore(false);
-            return ButtonEditor::default();
+            return (ButtonEditor::default(), KeymapEditor::default());
         };
         let mut editor = ButtonEditor::default();
+        let mut keymap_editor = KeymapEditor::default();
         match &device.settings {
             Ok(settings) => {
                 let (stages, active, polling, lights) =
@@ -483,6 +702,7 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_edit_media_keys(media);
                 app.set_cards(model(cards(device)));
                 editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
+                keymap_editor = KeymapEditor::load(&settings.keymap);
             }
             Err(_) if device.asleep => {
                 app.set_cards(model(Vec::new()));
@@ -509,10 +729,15 @@ fn show_device(app: &AppWindow, index: usize) {
                 .unwrap_or_default()
                 .into(),
         );
-        editor
+        (editor, keymap_editor)
     });
-    STATE.with(|s| s.borrow_mut().editor = editor);
+    STATE.with(|s| {
+        let mut state = s.borrow_mut();
+        state.editor = editor;
+        state.keys = keymap_editor;
+    });
     show_buttons(app);
+    show_keymap(app);
 }
 
 /// Settings from the edit state of the selected device.
@@ -539,6 +764,9 @@ fn wanted(app: &AppWindow) -> Option<feder_core::DeviceSettings> {
         );
         if !state.editor.edits.is_empty() {
             wanted.buttons = state.editor.edits.clone();
+        }
+        if !state.keys.edits.is_empty() {
+            wanted.keymap = state.keys.edits.clone();
         }
         (wanted.backlight, wanted.media_keys) = view::keyboard_wanted(
             app.get_edit_backlight_mode(),
@@ -716,6 +944,12 @@ fn cards(d: &DeviceView) -> Vec<Card> {
                 options: texts(&view::BACKLIGHT_MODES),
                 minimum: 1.0,
                 maximum: f32::from(*levels),
+                ..Default::default()
+            }),
+            Capability::Keymap { .. } => Some(Card {
+                kind: CardKind::Keymap,
+                title: "Tastenbelegung".into(),
+                subtitle: "Klick auf eine Taste, um sie neu zu belegen. Die Tastatur speichert die Belegung selbst; sie gilt auch ohne Feder.".into(),
                 ..Default::default()
             }),
             Capability::FnLock => Some(Card {

@@ -1,0 +1,18 @@
+[package]
+name = "feder-via"
+description = "VIA raw HID keyboards for Feder (clean-room implementation)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+feder-core.workspace = true
+log.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

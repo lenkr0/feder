@@ -54,6 +54,17 @@ pub struct DeviceDef {
     pub quirks: &'static [&'static str],
     /// Protocol parameters of Razer devices.
     pub razer: Option<RazerParams>,
+    /// Parameters of VIA keyboards.
+    pub via: Option<ViaParams>,
+}
+
+/// Parameters of one VIA keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViaParams {
+    /// Rows of the key matrix. The protocol does not report the matrix size.
+    pub rows: u8,
+    /// Columns of the key matrix.
+    pub cols: u8,
 }
 
 /// Razer protocol parameters of one device.

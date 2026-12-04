@@ -7,7 +7,8 @@
 //! a US layout calls `/`.
 
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyNameTextW, GetKeyboardLayout, MAPVK_VK_TO_VSC_EX, MapVirtualKeyExW, VkKeyScanExW,
+    GetKeyNameTextW, GetKeyboardLayout, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK_EX,
+    MapVirtualKeyExW, VkKeyScanExW,
 };
 
 /// Extended (E0-prefixed) scan codes carry this bit.
@@ -144,6 +145,9 @@ pub fn key_label(usage: u8) -> String {
     let Some(sc) = scancode(usage) else {
         return format!("Taste {usage:#04X}");
     };
+    if let Some(c) = key_char(sc) {
+        return c.to_uppercase().collect();
+    }
     let lparam = (i32::from(sc & 0xFF) << 16) | if sc & EXT != 0 { 1 << 24 } else { 0 };
     let mut buf = [0u16; 64];
     // SAFETY: `buf` is writable for its full length, which we pass.
@@ -172,6 +176,25 @@ pub fn key_label(usage: u8) -> String {
             out
         }
     }
+}
+
+/// The character a non-extended key types without modifiers, dead keys
+/// included (`^` and `´` on a German layout, which `GetKeyNameTextW` calls
+/// "ZIRKUMFLEX" and "AKUT").
+fn key_char(sc: u16) -> Option<char> {
+    if sc & EXT != 0 {
+        return None;
+    }
+    // SAFETY: plain calls without pointers; layout 0 = this thread's layout.
+    let layout = unsafe { GetKeyboardLayout(0) };
+    // SAFETY: as above.
+    let vk = unsafe { MapVirtualKeyExW(u32::from(sc), MAPVK_VSC_TO_VK_EX, layout) };
+    if vk == 0 {
+        return None;
+    }
+    // SAFETY: as above. Dead keys come back with the top bit set.
+    let ch = unsafe { MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, layout) } & 0x7FFF_FFFF;
+    char::from_u32(ch).filter(|c| !c.is_control() && !c.is_whitespace())
 }
 
 /// The physical key and the modifier bits (1 Ctrl, 2 Shift, 4 Alt) that

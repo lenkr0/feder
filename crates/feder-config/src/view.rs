@@ -5,8 +5,8 @@ use std::path::Path;
 use feder_core::write::{Applied, DpiConfig, KeyBacklight, Storage, WritePlan, ZoneLight};
 use feder_core::{Capability, DeviceInfo, DeviceKind, DeviceSettings, LightZone};
 
-use crate::buttons;
 use crate::worker::{PlanText, Tone};
+use crate::{buttons, keymap};
 
 /// Hint for a device that is asleep or switched off.
 pub fn asleep_text(kind: DeviceKind) -> &'static str {
@@ -242,6 +242,30 @@ pub fn changes(
             media_keys_text(b),
             media_keys_text(a)
         ));
+    }
+    if let Some(cap) = keymap::KeymapCap::find(capabilities)
+        && before.keymap.len() == after.keymap.len()
+    {
+        for (i, (&b, &a)) in before.keymap.iter().zip(&after.keymap).enumerate() {
+            if a == b {
+                continue;
+            }
+            let (layer, row, col) = cap.position(i);
+            let base = before
+                .keymap
+                .get(cap.index(0, row, col))
+                .map_or_else(String::new, |&c| cap.label(c, false));
+            let layer = cap
+                .layers
+                .get(layer)
+                .cloned()
+                .unwrap_or_else(|| format!("Ebene {layer}"));
+            lines.push(format!(
+                "{layer} · Taste „{base}“: {} → {}",
+                cap.label(b, false),
+                cap.label(a, false)
+            ));
+        }
     }
     lines
 }
@@ -504,6 +528,8 @@ pub fn wanted(
         // So do the keyboard cards.
         backlight: current.backlight,
         media_keys: current.media_keys,
+        // And the keymap editor.
+        keymap: current.keymap.clone(),
     }
 }
 

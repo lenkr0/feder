@@ -12,6 +12,7 @@ publish.workspace = true
 feder-core.workspace = true
 feder-hidpp = { path = "../feder-hidpp" }
 feder-razer = { path = "../feder-razer" }
+feder-via = { path = "../feder-via" }
 feder-win.workspace = true
 log.workspace = true
 

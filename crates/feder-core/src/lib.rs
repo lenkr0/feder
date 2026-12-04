@@ -28,7 +28,7 @@ pub mod transport;
 pub mod write;
 
 pub use battery::{Battery, ChargeState};
-pub use capability::{Capability, CapabilityKind, LightZone, NoiseMode};
+pub use capability::{Capability, CapabilityKind, KeySlot, LightZone, NoiseMode};
 pub use device::{
     BackendEvent, Connection, Device, DeviceBackend, DeviceId, DeviceInfo, DeviceKind, Family,
 };

@@ -84,6 +84,8 @@ struct RawDevice {
     notes: Option<String>,
     /// Razer protocol parameters.
     razer: Option<RawRazer>,
+    /// VIA keyboard parameters.
+    via: Option<RawVia>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +96,13 @@ struct RawRazer {
     max_dpi: u32,
     #[serde(default)]
     leds: Vec<RawLed>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawVia {
+    rows: u8,
+    cols: u8,
 }
 
 #[derive(Deserialize)]
@@ -247,11 +256,25 @@ fn generate(
                 )
             },
         );
+        if let Some(v) = &d.via {
+            if d.family != "via" {
+                errors.push(format!(
+                    "{ctx}: `via` parameters are only allowed on family via"
+                ));
+            }
+            if v.rows == 0 || v.cols == 0 {
+                errors.push(format!("{ctx}: the key matrix needs rows and columns"));
+            }
+        }
+        let via = d.via.as_ref().map_or_else(
+            || "None".to_owned(),
+            |v| format!("Some(ViaParams {{ rows: {}, cols: {} }})", v.rows, v.cols),
+        );
         let _ = writeln!(
             code,
             "    DeviceDef {{ id: {:?}, name: {:?}, short_name: {:?}, vendor: {:?}, \
              kind: DeviceKind::{kind}, family: Family::{family}, status: Status::{status}, \
-             matches: &[{}], expect: &[{}], quirks: &[{}], razer: {razer} }},",
+             matches: &[{}], expect: &[{}], quirks: &[{}], razer: {razer}, via: {via} }},",
             d.id,
             d.name,
             short,

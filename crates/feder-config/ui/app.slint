@@ -7,7 +7,7 @@ import { Palette, ScrollView } from "std-widgets.slint";
 
 export enum DeviceKind { mouse, keyboard, headset }
 
-export enum CardKind { dpi, polling, lighting, buttons, profiles, backlight, fnlock, noise, equalizer, gestures }
+export enum CardKind { dpi, polling, lighting, buttons, keymap, profiles, backlight, fnlock, noise, equalizer, gestures }
 
 export struct DeviceItem {
     name: string,
@@ -40,6 +40,19 @@ export struct ButtonItem {
     action: string,
     locked: bool,
     changed: bool,
+}
+
+// One key of the keymap drawing (current layer). Position and size in key units.
+export struct KeyView {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    label: string,
+    // Nothing assigned or transparent (the label then shows the base layer).
+    faint: bool,
+    changed: bool,
+    locked: bool,
 }
 
 // One report of a write plan, shown in the confirmation dialog.
@@ -1069,6 +1082,172 @@ component ButtonsContent inherits VerticalLayout {
     }
 }
 
+component KeyCap inherits Rectangle {
+    in property <KeyView> key;
+    in property <length> unit;
+    in property <bool> selected;
+    callback clicked;
+    x: root.key.x * root.unit + 1px;
+    y: root.key.y * root.unit + 1px;
+    width: root.key.w * root.unit - 3px;
+    height: root.key.h * root.unit - 3px;
+    border-radius: 5px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.stroke;
+    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint-strong : (root.key.faint ? transparent : Theme.faint);
+    animate background { duration: 120ms; }
+    Text {
+        x: 3px;
+        width: parent.width - 6px;
+        height: parent.height;
+        text: root.key.label;
+        font-size: root.key.label.character-count > 4 ? 9px : 10px;
+        font-weight: root.key.changed ? 700 : 400;
+        color: root.key.locked || root.key.faint ? Theme.subtle : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.key.changed: Rectangle {
+        x: parent.width - 8px;
+        y: 3px;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.accent;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The keymap editor: layer tabs, the keyboard drawing and the editor of the
+// selected key. The data lives in the window properties.
+component KeymapContent inherits VerticalLayout {
+    in property <[string]> layers;
+    in property <int> layer;
+    in property <[KeyView]> keys;
+    // Size of the drawing in key units.
+    in property <float> board-width;
+    in property <float> board-height;
+    in property <int> selected;
+    in property <string> title;
+    in property <string> current;
+    in property <bool> locked;
+    in property <[string]> kinds;
+    in property <int> kind;
+    in property <int> kind-pos;
+    in property <[string]> choices;
+    in property <int> choice;
+    in property <string> key-label;
+    callback layer-changed(int);
+    callback select(int);
+    callback kind-changed(int);
+    callback choice-changed(int);
+    callback key-recorded(string, bool, bool, bool, bool);
+    spacing: 12px;
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            options: root.layers;
+            selected: root.layer;
+            activated(i) => {
+                root.layer-changed(i);
+            }
+        }
+    }
+    board := Rectangle {
+        property <length> unit: min(40px, self.width / max(root.board-width, 1));
+        height: root.board-height * self.unit;
+        for key[i] in root.keys: KeyCap {
+            key: key;
+            unit: board.unit;
+            selected: root.selected == i;
+            clicked => {
+                root.select(i);
+            }
+        }
+    }
+    if root.selected < 0: Text {
+        text: "Fn-Ebenen: Durchlässige Tasten (grau) verhalten sich wie auf der Ebene darunter.";
+        font-size: 12px;
+        color: Theme.subtle;
+        wrap: word-wrap;
+    }
+    if root.selected >= 0: Rectangle {
+        background: Theme.faint;
+        border-radius: 8px;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: root.title;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Jetzt: " + root.current;
+                    font-size: 12px;
+                    color: Theme.subtle;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+            if root.locked: Text {
+                text: "Gesperrt: Ebenen-Tasten wie Fn ändert Feder nie, damit die Fn-Ebene und die Umschaltung Windows/Mac erreichbar bleiben.";
+                font-size: 12px;
+                color: Theme.subtle;
+                wrap: word-wrap;
+            }
+            if !root.locked: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: root.kinds;
+                        selected: root.kind-pos;
+                        activated(i) => {
+                            root.kind-changed(i);
+                        }
+                    }
+                }
+                if root.kind == 0: HorizontalLayout {
+                    alignment: start;
+                    KeyRecorder {
+                        label: root.key-label;
+                        recorded(text, c, s, a, m) => {
+                            root.key-recorded(text, c, s, a, m);
+                        }
+                    }
+                }
+                if root.choices.length > 0: HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: root.choices;
+                        selected: root.choice;
+                        activated(i) => {
+                            root.choice-changed(i);
+                        }
+                    }
+                }
+                if root.kind == -1: Text {
+                    text: "Diese Belegung (z. B. eine Funktion der Tastatur) kann Feder nicht auswählen. Eine Auswahl oben ersetzt sie; „Letzte Änderung rückgängig“ stellt sie wieder her.";
+                    font-size: 12px;
+                    color: Theme.subtle;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
 component EqualizerContent inherits HorizontalLayout {
     in property <Card> card;
     spacing: 4px;
@@ -1479,6 +1658,27 @@ export component AppWindow inherits Window {
     callback button-choice-changed(int);
     callback button-key-recorded(string, bool, bool, bool, bool);
     callback button-copy-normal(int);
+    // Keymap editor (see KeymapContent).
+    in property <[string]> keymap-layers;
+    in property <int> keymap-layer;
+    in property <[KeyView]> keymap-keys;
+    in property <float> keymap-width: 18;
+    in property <float> keymap-height: 6;
+    in property <int> keymap-selected: -1;
+    in property <string> keymap-title;
+    in property <string> keymap-current;
+    in property <bool> keymap-locked;
+    in property <[string]> keymap-kinds;
+    in property <int> keymap-kind: -1;
+    in property <int> keymap-kind-pos: -1;
+    in property <[string]> keymap-choices;
+    in property <int> keymap-choice: -1;
+    in property <string> keymap-key-label;
+    callback keymap-layer-changed(int);
+    callback keymap-select(int);
+    callback keymap-kind-changed(int);
+    callback keymap-choice-changed(int);
+    callback keymap-key-recorded(string, bool, bool, bool, bool);
     // Per lighting zone: effect index, colour, brightness in percent.
     in-out property <[int]> edit-light-effect;
     in-out property <[color]> edit-light-color;
@@ -1757,6 +1957,42 @@ export component AppWindow inherits Window {
                                 }
                                 copy-normal(m) => {
                                     root.button-copy-normal(m);
+                                }
+                            }
+                        }
+                        if card.kind == CardKind.keymap: CardFrame {
+                            title: card.title;
+                            subtitle: card.subtitle;
+                            KeymapContent {
+                                layers: root.keymap-layers;
+                                layer: root.keymap-layer;
+                                keys: root.keymap-keys;
+                                board-width: root.keymap-width;
+                                board-height: root.keymap-height;
+                                selected: root.keymap-selected;
+                                title: root.keymap-title;
+                                current: root.keymap-current;
+                                locked: root.keymap-locked;
+                                kinds: root.keymap-kinds;
+                                kind: root.keymap-kind;
+                                kind-pos: root.keymap-kind-pos;
+                                choices: root.keymap-choices;
+                                choice: root.keymap-choice;
+                                key-label: root.keymap-key-label;
+                                layer-changed(i) => {
+                                    root.keymap-layer-changed(i);
+                                }
+                                select(i) => {
+                                    root.keymap-select(i);
+                                }
+                                kind-changed(i) => {
+                                    root.keymap-kind-changed(i);
+                                }
+                                choice-changed(i) => {
+                                    root.keymap-choice-changed(i);
+                                }
+                                key-recorded(t, c, s, a, m) => {
+                                    root.keymap-key-recorded(t, c, s, a, m);
                                 }
                             }
                         }

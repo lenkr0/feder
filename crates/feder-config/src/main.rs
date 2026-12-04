@@ -17,6 +17,7 @@ mod ui {
 mod buttons;
 mod controller;
 mod demo;
+mod keymap;
 mod view;
 mod worker;
 

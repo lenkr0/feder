@@ -547,3 +547,96 @@ pub fn document(body: &str) -> String {
         env!("CARGO_PKG_VERSION")
     )
 }
+
+fn via_lines(r: &feder_via::probe::ViaReport) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(p) = r.protocol {
+        lines.push(format!("VIA protocol version: {p}"));
+    }
+    if let Some(v) = r.firmware {
+        lines.push(format!("Firmware version: {v:#010X}"));
+    }
+    if let Some(v) = r.keycodes_version {
+        lines.push(format!("Keycodes version: {}", hex(&v)));
+    }
+    if let Some(v) = r.layout_options {
+        lines.push(format!("Layout options: {v:#010X}"));
+    }
+    if let Some(n) = r.layers {
+        lines.push(format!("Layers: {n}"));
+    }
+    if let (Some(n), Some(size)) = (r.macro_count, r.macro_buffer) {
+        lines.push(format!("Macros: {n} (buffer {size} bytes, not read)"));
+    }
+    if let Some(rgb) = r.rgb {
+        lines.push(format!(
+            "RGB matrix: brightness {}, effect {}, speed {}, hue {}, saturation {}",
+            rgb.brightness, rgb.effect, rgb.speed, rgb.hue, rgb.saturation
+        ));
+    }
+    if !r.unsupported.is_empty() {
+        lines.push(format!("Not supported: {}", r.unsupported.join(", ")));
+    }
+    lines
+}
+
+/// The keymap as hex keycodes, one line per matrix row.
+fn via_keymap(r: &feder_via::probe::ViaReport) -> String {
+    let mut s = String::new();
+    let Some((rows, cols)) = r.matrix else {
+        return s;
+    };
+    for layer in 0..r.layers.unwrap_or(0) {
+        let _ = writeln!(s, "Layer {layer}:");
+        for row in 0..rows {
+            let codes: Vec<String> = (0..cols)
+                .filter_map(|col| r.keycode(layer, row, col))
+                .map(|k| format!("{k:04X}"))
+                .collect();
+            let _ = writeln!(s, "  {}", codes.join(" "));
+        }
+    }
+    s
+}
+
+/// Plain-text summary of a VIA keyboard.
+pub fn via_summary(info: &HidInfo, r: &feder_via::probe::ViaReport) -> String {
+    let mut s = interface_line(info);
+    s.push('\n');
+    for line in via_lines(r) {
+        let _ = writeln!(s, "  {line}");
+    }
+    for e in &r.errors {
+        let _ = writeln!(s, "  ! {e}");
+    }
+    for line in via_keymap(r).lines() {
+        let _ = writeln!(s, "  {line}");
+    }
+    s
+}
+
+/// Markdown section of a VIA keyboard.
+pub fn via_markdown(info: &HidInfo, r: &feder_via::probe::ViaReport, capture: &Capture) -> String {
+    let mut s = String::new();
+    let _ = writeln!(s, "### `{}`\n", info.describe());
+    if let Some(p) = &info.product {
+        let _ = writeln!(s, "- Product string: {p}");
+    }
+    if let Some(def) = feder_via::device_def(info) {
+        let _ = writeln!(s, "- In Feder's database: {}", def.name);
+    }
+    for line in via_lines(r) {
+        let _ = writeln!(s, "- {line}");
+    }
+    for e in &r.errors {
+        let _ = writeln!(s, "- Error: {e}");
+    }
+    let keymap = via_keymap(r);
+    if !keymap.is_empty() {
+        let _ = write!(s, "\n```text\n{keymap}```\n");
+    }
+    s.push_str("\n<details><summary>Capture (read-only)</summary>\n\n```text\n");
+    s.push_str(&capture.to_text());
+    s.push_str("```\n\n</details>\n\n");
+    s
+}
