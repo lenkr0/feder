@@ -5,8 +5,18 @@ other projects and the references used for protocol facts.
 
 ## Code taken from other projects
 
-None so far. Every adoption from a permissively licensed project is recorded
-here with source, license and the files it went into.
+Every adoption from a permissively licensed project is recorded here with
+source, license and the files it went into.
+
+| Source | License | Taken into |
+|---|---|---|
+| [Hora](https://github.com/lenkr0/hora) (same author) | MIT | `crates/feder-config/ui/window-controls.slint` (window buttons, drag area, resize edges) and the frameless-window wiring in `crates/feder-config/src/main.rs` |
+
+## Fonts
+
+| Font | License | Used in |
+|---|---|---|
+| [Inter](https://github.com/rsms/inter) 4.1 (Regular, Medium, SemiBold; cut down to Latin characters, family names unified) | SIL Open Font License 1.1 (`crates/feder-config/ui/fonts/OFL.txt`) | `feder-config` |
 
 ## Libraries in the release binaries
 

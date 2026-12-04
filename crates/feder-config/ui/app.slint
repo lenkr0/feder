@@ -4,6 +4,10 @@
 // builds one `Card` per capability and this file renders each kind.
 
 import { ComboBox, Palette, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { WindowControls, DragArea, ResizeEdges } from "window-controls.slint";
+
+export { Theme }
 
 export enum DeviceKind { mouse, keyboard, headset }
 
@@ -17,6 +21,7 @@ export struct DeviceItem {
     percent: int,
     charging: bool,
     low: bool,
+    asleep: bool,
 }
 
 export struct Card {
@@ -72,31 +77,6 @@ export struct PlanView {
     steps: [StepView],
 }
 
-// ── Design tokens ────────────────────────────────────────────────────────────
-
-export global Theme {
-    // Windows accent colors, set from the registry (AccentPalette).
-    in property <color> accent-for-dark: #60cdff;
-    in property <color> accent-for-light: #005fb8;
-    in property <string> icon-font: "Segoe Fluent Icons";
-
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> accent: dark ? accent-for-dark : accent-for-light;
-    out property <color> on-accent: dark ? #000000 : #ffffff;
-    out property <color> window: dark ? #202020 : #f3f3f3;
-    out property <color> sidebar: dark ? #1b1b1b : #ebebeb;
-    out property <color> card: dark ? #2b2b2b : #fbfbfb;
-    out property <color> card-hover: dark ? #323232 : #f6f6f6;
-    out property <color> stroke: dark ? #383838 : #e3e3e3;
-    out property <color> text: dark ? #ffffff : #1b1b1b;
-    out property <color> subtle: dark ? #a8a8a8 : #5e5e5e;
-    out property <color> faint: dark ? #ffffff14 : #0000000d;
-    out property <color> faint-strong: dark ? #ffffff24 : #00000017;
-    out property <color> success: dark ? #6ccb5f : #0f7b0f;
-    out property <color> caution: dark ? #fce100 : #9d5d00;
-    out property <color> critical: dark ? #ff99a4 : #c42b1c;
-}
-
 component Glyph inherits Text {
     font-family: Theme.icon-font;
     color: Theme.text;
@@ -113,7 +93,7 @@ component BatteryBar inherits Rectangle {
     in property <length> thickness: 6px;
     height: thickness;
     border-radius: thickness / 2;
-    background: Theme.faint-strong;
+    background: Theme.muted;
     Rectangle {
         x: 0;
         y: 0;
@@ -142,36 +122,30 @@ component FSlider inherits Rectangle {
 
     Rectangle {
         y: (parent.height - self.height) / 2;
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.faint-strong;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.muted;
     }
     Rectangle {
         x: 0;
         y: (parent.height - self.height) / 2;
         width: parent.width * root.ratio;
-        height: 4px;
-        border-radius: 2px;
+        height: 6px;
+        border-radius: 3px;
         background: Theme.accent;
     }
     Rectangle {
         x: (parent.width - self.width) * root.ratio;
         y: (parent.height - self.height) / 2;
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        background: Theme.card;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.window;
         border-width: 1px;
-        border-color: Theme.stroke;
-        Rectangle {
-            width: touch.pressed ? 10px : touch.has-hover ? 14px : 12px;
-            height: self.width;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            border-radius: self.width / 2;
-            background: Theme.accent;
-            animate width { duration: 120ms; }
-        }
+        border-color: Theme.accent;
+        drop-shadow-blur: touch.has-hover ? 6px : 2px;
+        drop-shadow-color: Theme.shadow-strong;
+        animate drop-shadow-blur { duration: 120ms; }
     }
     touch := TouchArea {
         pointer-event(event) => {
@@ -202,15 +176,15 @@ component VSlider inherits Rectangle {
 
     Rectangle {
         x: (parent.width - self.width) / 2;
-        width: 4px;
-        border-radius: 2px;
-        background: Theme.faint-strong;
+        width: 6px;
+        border-radius: 3px;
+        background: Theme.muted;
     }
     // Fill from the zero line to the value.
     Rectangle {
         x: (parent.width - self.width) / 2;
-        width: 4px;
-        border-radius: 2px;
+        width: 6px;
+        border-radius: 3px;
         background: Theme.accent;
         private property <length> zero: parent.height * (1 - (0 - root.minimum) / (root.maximum - root.minimum));
         private property <length> pos: parent.height * (1 - root.ratio);
@@ -220,21 +194,14 @@ component VSlider inherits Rectangle {
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) * (1 - root.ratio);
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
-        background: Theme.card;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.window;
         border-width: 1px;
-        border-color: Theme.stroke;
-        Rectangle {
-            width: touch.pressed ? 8px : touch.has-hover ? 12px : 10px;
-            height: self.width;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            border-radius: self.width / 2;
-            background: Theme.accent;
-            animate width { duration: 120ms; }
-        }
+        border-color: Theme.accent;
+        drop-shadow-blur: touch.has-hover ? 6px : 2px;
+        drop-shadow-color: Theme.shadow-strong;
     }
     touch := TouchArea {
         pointer-event(event) => {
@@ -253,21 +220,21 @@ component VSlider inherits Rectangle {
 component Toggle inherits Rectangle {
     in-out property <bool> checked;
     callback toggled();
-    width: 40px;
+    width: 36px;
     height: 20px;
     border-radius: 10px;
-    background: root.checked ? Theme.accent : transparent;
-    border-width: root.checked ? 0px : 1px;
-    border-color: Theme.subtle;
+    background: root.checked ? Theme.accent : Theme.input;
     animate background { duration: 150ms; }
     Rectangle {
-        width: touch.pressed ? 17px : 12px;
-        height: 12px;
-        border-radius: 6px;
-        y: (parent.height - self.height) / 2;
-        x: root.checked ? parent.width - self.width - 4px : 4px;
-        background: root.checked ? Theme.on-accent : Theme.subtle;
-        animate x, width { duration: 150ms; easing: ease-out; }
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        y: 2px;
+        x: root.checked ? parent.width - self.width - 2px : 2px;
+        background: root.checked ? (Theme.dark ? Theme.on-accent : Theme.window) : (Theme.dark ? Theme.text : Theme.window);
+        drop-shadow-blur: 2px;
+        drop-shadow-color: Theme.shadow-strong;
+        animate x { duration: 150ms; easing: ease-out; }
     }
     touch := TouchArea {
         clicked => {
@@ -277,32 +244,41 @@ component Toggle inherits Rectangle {
     }
 }
 
-component Segmented inherits HorizontalLayout {
+// shadcn-style tabs: a muted track, the selected option raised.
+component Segmented inherits Rectangle {
     in property <[string]> options;
     in-out property <int> selected;
     callback activated(int);
-    spacing: 4px;
-    for option[i] in root.options: Rectangle {
-        min-width: max(56px, label.preferred-width + 24px);
-        height: 32px;
-        horizontal-stretch: 1;
-        border-radius: 6px;
-        background: i == root.selected ? Theme.accent : touch.has-hover ? Theme.faint-strong : Theme.faint;
-        animate background { duration: 120ms; }
-        label := Text {
-            width: 100%;
-            height: 100%;
-            text: option;
-            font-size: 12px;
-            font-weight: i == root.selected ? 600 : 400;
-            color: i == root.selected ? Theme.on-accent : Theme.text;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        touch := TouchArea {
-            clicked => {
-                root.selected = i;
-                root.activated(i);
+    background: Theme.muted;
+    border-radius: 10px;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options: Rectangle {
+            min-width: max(56px, label.preferred-width + 24px);
+            height: 30px;
+            horizontal-stretch: 1;
+            border-radius: 7px;
+            background: i == root.selected ? (Theme.dark ? Theme.input : Theme.window) : touch.has-hover ? Theme.faint-strong.transparentize(0.4) : transparent;
+            drop-shadow-blur: i == root.selected ? 3px : 0px;
+            drop-shadow-offset-y: 1px;
+            drop-shadow-color: Theme.shadow;
+            animate background { duration: 120ms; }
+            label := Text {
+                width: 100%;
+                height: 100%;
+                text: option;
+                font-size: 13px;
+                font-weight: 500;
+                color: i == root.selected ? Theme.text : Theme.subtle;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            touch := TouchArea {
+                clicked => {
+                    root.selected = i;
+                    root.activated(i);
+                }
             }
         }
     }
@@ -312,18 +288,20 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked;
-    height: 30px;
+    height: 32px;
     min-width: 64px;
-    border-radius: 15px;
-    background: root.selected ? Theme.accent : touch.has-hover ? Theme.faint-strong : Theme.faint;
+    border-radius: Theme.radius-md;
+    border-width: root.selected ? 0px : 1px;
+    border-color: Theme.stroke;
+    background: root.selected ? Theme.accent : touch.has-hover ? Theme.faint : Theme.card;
     animate background { duration: 120ms; }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
         Text {
             text: root.text;
-            font-size: 12px;
-            font-weight: root.selected ? 600 : 400;
+            font-size: 13px;
+            font-weight: 500;
             color: root.selected ? Theme.on-accent : Theme.text;
             vertical-alignment: center;
             horizontal-alignment: center;
@@ -342,23 +320,28 @@ component CardFrame inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     background: Theme.card;
-    border-radius: 8px;
+    border-radius: Theme.radius-lg;
     border-width: 1px;
     border-color: Theme.stroke;
+    drop-shadow-blur: 3px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.shadow;
     VerticalLayout {
-        padding: 18px;
-        spacing: 14px;
+        padding: 20px;
+        padding-left: 22px;
+        padding-right: 22px;
+        spacing: 16px;
         VerticalLayout {
-            spacing: 2px;
+            spacing: 4px;
             Text {
                 text: root.title;
-                font-size: 14px;
+                font-size: 15px;
                 font-weight: 600;
                 color: Theme.text;
             }
             if root.subtitle != "": Text {
                 text: root.subtitle;
-                font-size: 12px;
+                font-size: 13px;
                 color: Theme.subtle;
                 wrap: word-wrap;
             }
@@ -367,36 +350,39 @@ component CardFrame inherits Rectangle {
     }
 }
 
-// A Windows-11-settings-style row: text on the left, control on the right.
+// A settings row: text on the left, control on the right.
 component RowCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     background: touch.has-hover ? Theme.card-hover : Theme.card;
-    border-radius: 8px;
+    border-radius: Theme.radius-lg;
     border-width: 1px;
     border-color: Theme.stroke;
+    drop-shadow-blur: 3px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.shadow;
     min-height: 68px;
     animate background { duration: 120ms; }
     touch := TouchArea { }
     HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
-        padding-top: 12px;
-        padding-bottom: 12px;
+        padding-left: 22px;
+        padding-right: 22px;
+        padding-top: 14px;
+        padding-bottom: 14px;
         spacing: 24px;
         VerticalLayout {
             alignment: center;
-            spacing: 2px;
+            spacing: 4px;
             horizontal-stretch: 1;
             Text {
                 text: root.title;
-                font-size: 14px;
+                font-size: 15px;
                 font-weight: 600;
                 color: Theme.text;
             }
             if root.subtitle != "": Text {
                 text: root.subtitle;
-                font-size: 12px;
+                font-size: 13px;
                 color: Theme.subtle;
                 wrap: word-wrap;
             }
@@ -418,8 +404,8 @@ component BatteryHero inherits CardFrame {
         spacing: 24px;
         Text {
             text: root.item.percent + " %";
-            font-size: 44px;
-            font-weight: 700;
+            font-size: 40px;
+            font-weight: 600;
             color: root.item.low ? Theme.critical : Theme.text;
             vertical-alignment: center;
         }
@@ -450,15 +436,17 @@ component BatteryHero inherits CardFrame {
     }
 }
 
-// Small round icon button (used for fine DPI steps).
+// Small square icon button (used for fine DPI steps).
 component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <bool> enabled: true;
     callback clicked;
-    width: 28px;
-    height: 28px;
-    border-radius: 14px;
-    background: touch.has-hover && root.enabled ? Theme.faint-strong : Theme.faint;
+    width: 32px;
+    height: 32px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    background: touch.has-hover && root.enabled ? Theme.faint : Theme.card;
     opacity: root.enabled ? 1 : 0.4;
     animate background { duration: 120ms; }
     Glyph { text: root.glyph; font-size: 11px; }
@@ -952,7 +940,7 @@ component ButtonCell inherits Rectangle {
     border-radius: 6px;
     border-width: root.selected ? 2px : 0px;
     border-color: Theme.accent;
-    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint-strong : Theme.faint;
+    background: root.selected ? Theme.faint : touch.has-hover ? Theme.faint-strong : Theme.faint;
     animate background { duration: 120ms; }
     VerticalLayout {
         padding: 8px;
@@ -995,7 +983,7 @@ component ButtonRow inherits Rectangle {
     border-radius: 6px;
     border-width: root.selected ? 2px : 0px;
     border-color: Theme.accent;
-    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint : transparent;
+    background: root.selected ? Theme.faint : touch.has-hover ? Theme.faint : transparent;
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -1243,7 +1231,7 @@ component KeyCap inherits Rectangle {
     border-radius: 5px;
     border-width: root.selected ? 2px : 1px;
     border-color: root.selected ? Theme.accent : Theme.stroke;
-    background: root.selected ? Theme.accent.transparentize(0.85) : touch.has-hover ? Theme.faint-strong : (root.key.faint ? transparent : Theme.faint);
+    background: root.selected ? Theme.faint : touch.has-hover ? Theme.faint-strong : (root.key.faint ? transparent : Theme.faint);
     animate background { duration: 120ms; }
     Text {
         x: 3px;
@@ -1432,7 +1420,7 @@ component Pill inherits Rectangle {
     in property <string> text;
     height: 28px;
     border-radius: 14px;
-    background: Theme.faint;
+    background: Theme.muted;
     horizontal-stretch: 1;
     Text {
         width: 100%;
@@ -1515,14 +1503,16 @@ component BacklightContent inherits VerticalLayout {
     }
 }
 
+// shadcn-style alert. `tint` colours the icon (and, for states, the frame).
 component InfoBar inherits Rectangle {
     in property <string> text;
-    in property <color> tint: Theme.accent;
+    in property <color> tint: Theme.text;
     in property <string> glyph: "\u{E946}";
-    background: root.tint.transparentize(0.86);
-    border-radius: 8px;
+    property <bool> neutral: root.tint == Theme.text;
+    background: root.neutral ? Theme.card : root.tint.transparentize(0.93);
+    border-radius: Theme.radius-md + 2px;
     border-width: 1px;
-    border-color: root.tint.transparentize(0.6);
+    border-color: root.neutral ? Theme.stroke : root.tint.transparentize(0.65);
     HorizontalLayout {
         padding: 12px;
         padding-left: 16px;
@@ -1539,31 +1529,36 @@ component InfoBar inherits Rectangle {
     }
 }
 
+// shadcn-style button: `primary` filled, otherwise outline.
 component FButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     in property <bool> enabled: true;
     callback clicked;
-    height: 32px;
-    min-width: max(96px, label.preferred-width + 32px);
-    border-radius: 4px;
+    height: 36px;
+    min-width: max(80px, label.preferred-width + 32px);
+    border-radius: Theme.radius-md;
     border-width: root.primary ? 0 : 1px;
     border-color: Theme.stroke;
     background: root.primary
-        ? (touch.has-hover && root.enabled ? Theme.accent.mix(Theme.card, 0.88) : Theme.accent)
-        : (touch.has-hover && root.enabled ? Theme.card-hover : Theme.card);
+        ? (touch.has-hover && root.enabled ? Theme.accent-hover : Theme.accent)
+        : (touch.has-hover && root.enabled ? Theme.faint : Theme.card);
+    drop-shadow-blur: 2px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.shadow;
     opacity: root.enabled ? 1 : 0.5;
     animate background { duration: 120ms; }
     label := Text {
         text: root.text;
         font-size: 13px;
-        font-weight: root.primary ? 600 : 400;
+        font-weight: 500;
         color: root.primary ? Theme.on-accent : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
     touch := TouchArea {
         enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => {
             root.clicked();
         }
@@ -1603,7 +1598,7 @@ component ConfirmDialog inherits Rectangle {
     callback confirm();
     callback cancel();
     property <bool> show-bytes;
-    background: #00000080;
+    background: Theme.scrim;
     // Swallows clicks on the dimmed background.
     TouchArea { }
     panel := Rectangle {
@@ -1611,18 +1606,19 @@ component ConfirmDialog inherits Rectangle {
         height: min(body.preferred-height, root.height - 64px);
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        background: Theme.card;
-        border-radius: 8px;
+        background: Theme.popover;
+        border-radius: Theme.radius-lg;
         border-width: 1px;
         border-color: Theme.stroke;
         drop-shadow-blur: 32px;
-        drop-shadow-color: #00000066;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.shadow-strong;
         body := VerticalLayout {
             padding: 24px;
             spacing: 14px;
             Text {
                 text: root.plan.title;
-                font-size: 20px;
+                font-size: 18px;
                 font-weight: 600;
                 color: Theme.text;
                 wrap: word-wrap;
@@ -1631,7 +1627,7 @@ component ConfirmDialog inherits Rectangle {
                 spacing: 6px;
                 for change in root.plan.changes: HorizontalLayout {
                     spacing: 10px;
-                    Glyph { text: "\u{E76C}"; font-size: 11px; color: Theme.accent; width: 12px; }
+                    Glyph { text: "\u{E76C}"; font-size: 11px; color: Theme.subtle; width: 12px; }
                     Text {
                         text: change;
                         font-size: 13px;
@@ -1643,7 +1639,7 @@ component ConfirmDialog inherits Rectangle {
             }
             InfoBar {
                 text: root.plan.storage;
-                tint: root.plan.flash ? Theme.caution : Theme.accent;
+                tint: root.plan.flash ? Theme.caution : Theme.text;
                 glyph: root.plan.flash ? "\u{E7BA}" : "\u{E946}";
             }
             Text {
@@ -1661,11 +1657,12 @@ component ConfirmDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
-                Glyph { text: root.show-bytes ? "\u{E70E}" : "\u{E70D}"; font-size: 10px; color: Theme.accent; }
+                Glyph { text: root.show-bytes ? "\u{E70E}" : "\u{E70D}"; font-size: 10px; color: Theme.text; }
                 Text {
                     text: root.show-bytes ? "Gesendete Bytes ausblenden" : "Gesendete Bytes anzeigen (" + root.plan.steps.length + (root.plan.steps.length == 1 ? " Report)" : " Reports)");
                     font-size: 12px;
-                    color: Theme.accent;
+                    font-weight: 500;
+                    color: Theme.text;
                     TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
@@ -1675,8 +1672,8 @@ component ConfirmDialog inherits Rectangle {
                 }
             }
             if root.show-bytes: Rectangle {
-                background: Theme.faint;
-                border-radius: 6px;
+                background: Theme.muted;
+                border-radius: Theme.radius-md;
                 height: min(220px, steps.preferred-height);
                 bytes-view := ScrollView {
                     content-height: steps.preferred-height;
@@ -1733,21 +1730,12 @@ component DeviceRow inherits Rectangle {
     in property <DeviceItem> item;
     in property <bool> selected;
     callback clicked;
-    height: 60px;
-    border-radius: 6px;
-    background: root.selected ? Theme.faint-strong : touch.has-hover ? Theme.faint : transparent;
+    height: 56px;
+    border-radius: Theme.radius-md;
+    background: root.selected ? Theme.muted : touch.has-hover ? Theme.muted.transparentize(0.5) : transparent;
     animate background { duration: 120ms; }
-    Rectangle {
-        x: 0;
-        y: (parent.height - self.height) / 2;
-        width: 3px;
-        height: root.selected ? 20px : 0px;
-        border-radius: 1.5px;
-        background: Theme.accent;
-        animate height { duration: 180ms; easing: ease-out; }
-    }
     HorizontalLayout {
-        padding-left: 14px;
+        padding-left: 12px;
         padding-right: 12px;
         spacing: 14px;
         Glyph {
@@ -1761,7 +1749,7 @@ component DeviceRow inherits Rectangle {
             Text {
                 text: root.item.name;
                 font-size: 13px;
-                font-weight: 600;
+                font-weight: 500;
                 color: Theme.text;
                 overflow: elide;
             }
@@ -1800,6 +1788,124 @@ component DeviceRow inherits Rectangle {
     touch := TouchArea {
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+// A sidebar entry below the device list.
+component SidebarButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> selected;
+    callback clicked;
+    height: 40px;
+    border-radius: Theme.radius-md;
+    background: root.selected ? Theme.muted : touch.has-hover ? Theme.muted.transparentize(0.5) : transparent;
+    animate background { duration: 120ms; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        Glyph {
+            text: root.glyph;
+            font-size: 16px;
+            color: root.selected ? Theme.text : Theme.subtle;
+            width: 20px;
+        }
+        Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: root.selected ? 500 : 400;
+            color: root.selected ? Theme.text : Theme.subtle;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.detail;
+            font-size: 11px;
+            color: Theme.subtle;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            horizontal-stretch: 1;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Settings: colour scheme, updates, about.
+component SettingsPage inherits ScrollView {
+    in-out property <int> scheme;
+    in property <string> version;
+    in-out property <bool> update-check;
+    in property <string> update-status;
+    in property <string> update-version;
+    in property <bool> update-busy;
+    in property <bool> update-possible;
+    callback scheme-changed(int);
+    callback update-check-toggled(bool);
+    callback update-search();
+    callback update-install();
+    vertical-stretch: 1;
+    content-height: page.preferred-height;
+    page := VerticalLayout {
+        width: root.visible-width;
+        padding-left: 32px;
+        padding-right: 32px;
+        padding-top: 16px;
+        padding-bottom: 32px;
+        spacing: 10px;
+        alignment: start;
+        RowCard {
+            title: "Farbschema";
+            subtitle: "Hell, dunkel oder wie in den Windows-Einstellungen";
+            Segmented {
+                options: ["System", "Hell", "Dunkel"];
+                selected <=> root.scheme;
+                activated(i) => {
+                    root.scheme-changed(i);
+                }
+            }
+        }
+        RowCard {
+            title: "Automatisch nach Updates suchen";
+            subtitle: "Feder sieht einmal am Tag auf GitHub nach einer neuen Version. Installiert wird erst, wenn du es bestätigst.";
+            Toggle {
+                checked <=> root.update-check;
+                toggled => {
+                    root.update-check-toggled(self.checked);
+                }
+            }
+        }
+        CardFrame {
+            title: "Updates";
+            subtitle: root.update-status;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if root.update-version != "": FButton {
+                    text: "Feder " + root.update-version + " installieren";
+                    primary: true;
+                    enabled: !root.update-busy && root.update-possible;
+                    clicked => {
+                        root.update-install();
+                    }
+                }
+                FButton {
+                    text: root.update-busy ? "Wird gesucht …" : "Jetzt nach Updates suchen";
+                    enabled: !root.update-busy && root.update-possible;
+                    clicked => {
+                        root.update-search();
+                    }
+                }
+            }
+        }
+        CardFrame {
+            title: "Über Feder";
+            subtitle: "Feder " + root.version + " · ein schlanker Geräte-Manager für Windows · GPL-3.0-or-later";
         }
     }
 }
@@ -1884,6 +1990,27 @@ export component AppWindow inherits Window {
     in property <int> message-kind;
     in property <bool> dialog-open;
     in property <PlanView> dialog;
+    // Settings page instead of a device.
+    in-out property <bool> settings-open;
+    in-out property <int> scheme-choice;
+    callback scheme-changed(int);
+    // Updates (see SettingsPage); `update-version` is set when one is ready.
+    in-out property <bool> update-check: true;
+    in property <string> update-status;
+    in property <string> update-version;
+    in property <bool> update-busy;
+    in property <bool> update-possible: false;
+    callback update-check-toggled(bool);
+    callback update-search();
+    callback update-install();
+    // Own title bar (see window-controls.slint).
+    in property <bool> window-maximized;
+    callback window-drag();
+    callback window-minimize();
+    callback window-toggle-maximize();
+    callback window-close();
+    callback window-resize(int);
+    callback window-changed();
     callback select(int);
     callback edited();
     callback add-stage();
@@ -1895,415 +2022,512 @@ export component AppWindow inherits Window {
     callback confirm();
     callback cancel();
 
-    // "dark" or "light" forces a color scheme; anything else follows Windows.
-    public function force-scheme(scheme: string) {
-        if (scheme == "dark") {
-            Palette.color-scheme = ColorScheme.dark;
-        } else if (scheme == "light") {
+    // 0 follows Windows, 1 light, 2 dark.
+    public function set-scheme(scheme: int) {
+        Theme.scheme = scheme;
+        if (scheme == 1) {
             Palette.color-scheme = ColorScheme.light;
+        } else if (scheme == 2) {
+            Palette.color-scheme = ColorScheme.dark;
+        } else {
+            Palette.color-scheme = ColorScheme.unknown;
         }
     }
 
     title: "Feder";
     icon: @image-url("feather.svg");
-    preferred-width: 1060px;
-    preferred-height: 720px;
-    min-width: 820px;
-    min-height: 540px;
+    no-frame: true;
+    preferred-width: 1080px;
+    preferred-height: 740px;
+    min-width: 840px;
+    min-height: 560px;
     background: Theme.window;
-    default-font-family: "Segoe UI Variable Text";
+    default-font-family: Theme.font;
+    changed width => {
+        root.window-changed();
+    }
+    changed height => {
+        root.window-changed();
+    }
 
-    HorizontalLayout {
+    VerticalLayout {
         Rectangle {
-            width: 280px;
-            background: Theme.sidebar;
-            VerticalLayout {
-                padding: 12px;
-                padding-top: 20px;
-                spacing: 4px;
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-bottom: 20px;
-                    spacing: 10px;
-                    Image {
-                        source: @image-url("feather.svg");
-                        colorize: Theme.accent;
-                        width: 26px;
-                        height: 26px;
-                    }
-                    Text {
-                        text: "Feder";
-                        font-size: 22px;
-                        font-weight: 700;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                    }
+            height: 36px;
+            background: Theme.titlebar;
+            DragArea {
+                drag => {
+                    root.window-drag();
                 }
-                HorizontalLayout {
-                    padding-left: 14px;
-                    Text {
-                        text: "GERÄTE";
-                        font-size: 11px;
-                        font-weight: 600;
-                        color: Theme.subtle;
-                        letter-spacing: 0.8px;
-                        height: 28px;
-                        vertical-alignment: center;
-                    }
-                }
-                for device[i] in root.devices: DeviceRow {
-                    item: device;
-                    selected: i == root.selected;
-                    clicked => {
-                        root.selected = i;
-                        root.select(i);
-                    }
-                }
-                Rectangle {
-                    vertical-stretch: 1;
-                }
-                HorizontalLayout {
-                    padding-left: 14px;
-                    spacing: 12px;
-                    height: 40px;
-                    Glyph {
-                        text: "\u{E713}";
-                        font-size: 16px;
-                        color: Theme.subtle;
-                        width: 20px;
-                    }
-                    Text {
-                        text: "Einstellungen";
-                        font-size: 13px;
-                        color: Theme.subtle;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: root.version;
-                        font-size: 11px;
-                        color: Theme.subtle;
-                        vertical-alignment: center;
-                        horizontal-alignment: right;
-                        horizontal-stretch: 1;
-                    }
+                double-click => {
+                    root.window-toggle-maximize();
                 }
             }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
             HorizontalLayout {
-                padding-left: 32px;
-                padding-right: 32px;
-                padding-top: 28px;
-                padding-bottom: 8px;
-                spacing: 16px;
-                VerticalLayout {
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: root.devices.length > 0 ? root.devices[root.selected].name : root.loading ? "Geräte werden gesucht …" : "Keine Geräte";
-                        font-size: 28px;
-                        font-weight: 600;
-                        color: Theme.text;
-                    }
-                    Text {
-                        text: root.devices.length > 0 ? root.devices[root.selected].detail : "";
-                        font-size: 13px;
-                        color: Theme.subtle;
-                    }
-                }
+                padding-left: 14px;
+                spacing: 8px;
                 VerticalLayout {
                     alignment: center;
-                    Rectangle {
-                        height: 26px;
-                        width: status.preferred-width + 28px;
-                        border-radius: 13px;
-                        background: Theme.success.transparentize(0.85);
-                        status := Text {
-                            text: "● Verbunden";
-                            font-size: 12px;
-                            color: Theme.success;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
-                        }
+                    Image {
+                        source: @image-url("feather.svg");
+                        colorize: Theme.text;
+                        width: 16px;
+                        height: 16px;
                     }
                 }
-            }
-
-            sv := ScrollView {
-                vertical-stretch: 1;
-                content-height: content.preferred-height;
-                content := VerticalLayout {
-                    width: sv.visible-width;
-                    padding-left: 32px;
-                    padding-right: 32px;
-                    padding-top: 16px;
-                    padding-bottom: 32px;
-                    spacing: 10px;
-                    alignment: start;
-
-                    if root.demo: InfoBar {
-                        text: "Designprobe: Alle Werte sind simuliert. Es wird nichts auf Geräte geschrieben.";
-                    }
-                    if root.message != "": InfoBar {
-                        text: root.message;
-                        tint: root.message-kind == 1 ? Theme.success : root.message-kind == 2 ? Theme.caution : root.message-kind == 3 ? Theme.critical : Theme.accent;
-                        glyph: root.message-kind == 1 ? "\u{E73E}" : root.message-kind >= 2 ? "\u{E7BA}" : "\u{E946}";
-                    }
-                    if root.devices.length == 0 && !root.loading: Text {
-                        text: "Feder hat keine Maus gefunden, die sich schon einstellen lässt. Unterstützt werden in dieser Version Razer Naga V2 HyperSpeed, Naga X und DeathAdder Essential sowie Logitech-Mäuse mit Onboard-Profil (PRO X SUPERLIGHT 1 und 2).";
-                        font-size: 13px;
-                        color: Theme.subtle;
-                        wrap: word-wrap;
-                    }
-                    if root.devices.length > 0 && root.devices[root.selected].has-battery: BatteryHero {
-                        item: root.devices[root.selected];
-                    }
-
-                    for card in root.cards: VerticalLayout {
-                        if card.kind == CardKind.dpi: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            DpiContent {
-                                card: card;
-                                stages <=> root.edit-stages;
-                                active <=> root.edit-active;
-                                edited => {
-                                    root.edited();
-                                }
-                                add-stage => {
-                                    root.add-stage();
-                                }
-                                remove-stage => {
-                                    root.remove-stage();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.polling: RowCard {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            Segmented {
-                                options: card.options;
-                                selected <=> root.edit-polling;
-                                activated => {
-                                    root.edited();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.noise || card.kind == CardKind.profiles: RowCard {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            Segmented {
-                                options: card.options;
-                                selected: card.selected;
-                            }
-                        }
-                        if card.kind == CardKind.rgb: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            RgbContent {
-                                card: card;
-                                effect <=> root.edit-rgb-effect;
-                                level <=> root.edit-rgb-level;
-                                speed <=> root.edit-rgb-speed;
-                                tint <=> root.edit-rgb-color;
-                                edited => {
-                                    root.edited();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.lighting: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            LightingContent {
-                                card: card;
-                                effects <=> root.edit-light-effect;
-                                colors <=> root.edit-light-color;
-                                levels <=> root.edit-light-level;
-                                edited => {
-                                    root.edited();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.buttons: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            ButtonsContent {
-                                items: root.button-items;
-                                grid-count: root.button-grid-count;
-                                layers: root.button-layers;
-                                layer <=> root.button-layer;
-                                selected: root.button-selected;
-                                kind: root.button-kind;
-                                choice: root.button-choice;
-                                key-label: root.button-key-label;
-                                select(i) => {
-                                    root.button-select(i);
-                                }
-                                layer-changed(i) => {
-                                    root.button-layer-changed(i);
-                                }
-                                kind-changed(i) => {
-                                    root.button-kind-changed(i);
-                                }
-                                choice-changed(i) => {
-                                    root.button-choice-changed(i);
-                                }
-                                key-recorded(t, c, s, a, m) => {
-                                    root.button-key-recorded(t, c, s, a, m);
-                                }
-                                copy-normal(m) => {
-                                    root.button-copy-normal(m);
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.keymap: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            KeymapContent {
-                                layers: root.keymap-layers;
-                                layer: root.keymap-layer;
-                                keys: root.keymap-keys;
-                                board-width: root.keymap-width;
-                                board-height: root.keymap-height;
-                                selected: root.keymap-selected;
-                                title: root.keymap-title;
-                                current: root.keymap-current;
-                                locked: root.keymap-locked;
-                                kinds: root.keymap-kinds;
-                                kind: root.keymap-kind;
-                                kind-pos: root.keymap-kind-pos;
-                                choices: root.keymap-choices;
-                                choice: root.keymap-choice;
-                                key-label: root.keymap-key-label;
-                                layer-changed(i) => {
-                                    root.keymap-layer-changed(i);
-                                }
-                                select(i) => {
-                                    root.keymap-select(i);
-                                }
-                                kind-changed(i) => {
-                                    root.keymap-kind-changed(i);
-                                }
-                                choice-changed(i) => {
-                                    root.keymap-choice-changed(i);
-                                }
-                                key-recorded(t, c, s, a, m) => {
-                                    root.keymap-key-recorded(t, c, s, a, m);
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.layout: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            LayoutContent {
-                                card: card;
-                                busy: root.busy;
-                                import => {
-                                    root.layout-import();
-                                }
-                                remove => {
-                                    root.layout-remove();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.equalizer: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            EqualizerContent { card: card; }
-                        }
-                        if card.kind == CardKind.gestures: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            GesturesContent { card: card; }
-                        }
-                        if card.kind == CardKind.backlight: CardFrame {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            BacklightContent {
-                                card: card;
-                                mode <=> root.edit-backlight-mode;
-                                level <=> root.edit-backlight-level;
-                                edited => {
-                                    root.edited();
-                                }
-                            }
-                        }
-                        if card.kind == CardKind.fnlock: RowCard {
-                            title: card.title;
-                            subtitle: card.subtitle;
-                            Toggle {
-                                checked <=> root.edit-media-keys;
-                                toggled => {
-                                    root.edited();
-                                }
-                            }
-                        }
-                    }
+                Text {
+                    text: "Feder";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
                 }
-            }
-
-            if !root.demo && (root.dirty || root.can-restore): Rectangle {
-                height: 64px;
-                background: Theme.card;
                 Rectangle {
-                    y: 0;
-                    height: 1px;
+                    horizontal-stretch: 1;
+                }
+                if root.update-version != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 24px;
+                        width: hint.preferred-width;
+                        border-radius: 12px;
+                        background: hint-touch.has-hover ? Theme.accent-hover : Theme.accent;
+                        hint := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                text: "Update " + root.update-version;
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: Theme.on-accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                        hint-touch := TouchArea {
+                            clicked => {
+                                root.settings-open = true;
+                            }
+                        }
+                    }
+                }
+                WindowControls {
+                    maximized: root.window-maximized;
+                    minimize => {
+                        root.window-minimize();
+                    }
+                    toggle-maximize => {
+                        root.window-toggle-maximize();
+                    }
+                    close => {
+                        root.window-close();
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.stroke;
+            }
+        }
+        HorizontalLayout {
+            Rectangle {
+                width: 260px;
+                background: Theme.sidebar;
+                Rectangle {
+                    x: parent.width - 1px;
+                    width: 1px;
                     background: Theme.stroke;
                 }
+                VerticalLayout {
+                    padding: 12px;
+                    padding-top: 14px;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        Text {
+                            text: "Geräte";
+                            font-size: 12px;
+                            font-weight: 500;
+                            color: Theme.subtle;
+                            height: 30px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    for device[i] in root.devices: DeviceRow {
+                        item: device;
+                        selected: i == root.selected && !root.settings-open;
+                        clicked => {
+                            root.settings-open = false;
+                            root.selected = i;
+                            root.select(i);
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+                    SidebarButton {
+                        glyph: "\u{E713}";
+                        text: "Einstellungen";
+                        detail: root.version;
+                        selected: root.settings-open;
+                        clicked => {
+                            root.settings-open = true;
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
                 HorizontalLayout {
                     padding-left: 32px;
                     padding-right: 32px;
-                    spacing: 8px;
+                    padding-top: 24px;
+                    padding-bottom: 8px;
+                    spacing: 16px;
                     VerticalLayout {
-                        alignment: center;
+                        spacing: 4px;
                         horizontal-stretch: 1;
                         Text {
-                            text: root.dirty ? "Nicht übernommene Änderungen" : root.restore-label;
+                            text: root.settings-open ? "Einstellungen" : root.devices.length > 0 ? root.devices[root.selected].name : root.loading ? "Geräte werden gesucht …" : "Keine Geräte";
+                            font-size: 24px;
+                            font-weight: 600;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: root.settings-open ? "Feder " + root.version : root.devices.length > 0 ? root.devices[root.selected].detail : "";
                             font-size: 13px;
                             color: Theme.subtle;
-                            overflow: elide;
                         }
                     }
-                    if !root.dirty && root.can-restore-original: VerticalLayout {
+                    if !root.settings-open && root.devices.length > 0: VerticalLayout {
                         alignment: center;
-                        FButton {
-                            text: "Ursprungszustand …";
-                            enabled: !root.busy;
-                            clicked => {
-                                root.restore(true);
+                        Rectangle {
+                            height: 26px;
+                            width: badge.preferred-width;
+                            border-radius: 13px;
+                            border-width: 1px;
+                            border-color: Theme.stroke;
+                            badge := HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 6px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 6px;
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: root.devices[root.selected].asleep ? Theme.subtle : Theme.success;
+                                    }
+                                }
+                                Text {
+                                    text: root.devices[root.selected].asleep ? "Schläft" : "Verbunden";
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
                             }
                         }
                     }
-                    if !root.dirty: VerticalLayout {
-                        alignment: center;
-                        FButton {
-                            text: "Letzte Änderung rückgängig …";
-                            enabled: !root.busy;
-                            clicked => {
-                                root.restore(false);
+                }
+
+                if root.settings-open: SettingsPage {
+                    scheme <=> root.scheme-choice;
+                    version: root.version;
+                    update-check <=> root.update-check;
+                    update-status: root.update-status;
+                    update-version: root.update-version;
+                    update-busy: root.update-busy;
+                    update-possible: root.update-possible && !root.demo;
+                    scheme-changed(i) => {
+                        root.scheme-changed(i);
+                    }
+                    update-check-toggled(on) => {
+                        root.update-check-toggled(on);
+                    }
+                    update-search => {
+                        root.update-search();
+                    }
+                    update-install => {
+                        root.update-install();
+                    }
+                }
+
+                if !root.settings-open: sv := ScrollView {
+                    vertical-stretch: 1;
+                    content-height: content.preferred-height;
+                    content := VerticalLayout {
+                        width: sv.visible-width;
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        padding-top: 16px;
+                        padding-bottom: 32px;
+                        spacing: 10px;
+                        alignment: start;
+
+                        if root.demo: InfoBar {
+                            text: "Designprobe: Alle Werte sind simuliert. Es wird nichts auf Geräte geschrieben.";
+                        }
+                        if root.message != "": InfoBar {
+                            text: root.message;
+                            tint: root.message-kind == 1 ? Theme.success : root.message-kind == 2 ? Theme.caution : root.message-kind == 3 ? Theme.critical : Theme.text;
+                            glyph: root.message-kind == 1 ? "\u{E73E}" : root.message-kind >= 2 ? "\u{E7BA}" : "\u{E946}";
+                        }
+                        if root.devices.length == 0 && !root.loading: Text {
+                            text: "Feder hat kein Gerät gefunden, das sich einstellen lässt. Schließ eine unterstützte Maus, Tastatur oder einen Funkempfänger an – Feder sucht dann von selbst.";
+                            font-size: 13px;
+                            color: Theme.subtle;
+                            wrap: word-wrap;
+                        }
+                        if root.devices.length > 0 && root.devices[root.selected].has-battery: BatteryHero {
+                            item: root.devices[root.selected];
+                        }
+
+                        for card in root.cards: VerticalLayout {
+                            if card.kind == CardKind.dpi: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                DpiContent {
+                                    card: card;
+                                    stages <=> root.edit-stages;
+                                    active <=> root.edit-active;
+                                    edited => {
+                                        root.edited();
+                                    }
+                                    add-stage => {
+                                        root.add-stage();
+                                    }
+                                    remove-stage => {
+                                        root.remove-stage();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.polling: RowCard {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                Segmented {
+                                    options: card.options;
+                                    selected <=> root.edit-polling;
+                                    activated => {
+                                        root.edited();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.noise || card.kind == CardKind.profiles: RowCard {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                Segmented {
+                                    options: card.options;
+                                    selected: card.selected;
+                                }
+                            }
+                            if card.kind == CardKind.rgb: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                RgbContent {
+                                    card: card;
+                                    effect <=> root.edit-rgb-effect;
+                                    level <=> root.edit-rgb-level;
+                                    speed <=> root.edit-rgb-speed;
+                                    tint <=> root.edit-rgb-color;
+                                    edited => {
+                                        root.edited();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.lighting: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                LightingContent {
+                                    card: card;
+                                    effects <=> root.edit-light-effect;
+                                    colors <=> root.edit-light-color;
+                                    levels <=> root.edit-light-level;
+                                    edited => {
+                                        root.edited();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.buttons: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                ButtonsContent {
+                                    items: root.button-items;
+                                    grid-count: root.button-grid-count;
+                                    layers: root.button-layers;
+                                    layer <=> root.button-layer;
+                                    selected: root.button-selected;
+                                    kind: root.button-kind;
+                                    choice: root.button-choice;
+                                    key-label: root.button-key-label;
+                                    select(i) => {
+                                        root.button-select(i);
+                                    }
+                                    layer-changed(i) => {
+                                        root.button-layer-changed(i);
+                                    }
+                                    kind-changed(i) => {
+                                        root.button-kind-changed(i);
+                                    }
+                                    choice-changed(i) => {
+                                        root.button-choice-changed(i);
+                                    }
+                                    key-recorded(t, c, s, a, m) => {
+                                        root.button-key-recorded(t, c, s, a, m);
+                                    }
+                                    copy-normal(m) => {
+                                        root.button-copy-normal(m);
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.keymap: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                KeymapContent {
+                                    layers: root.keymap-layers;
+                                    layer: root.keymap-layer;
+                                    keys: root.keymap-keys;
+                                    board-width: root.keymap-width;
+                                    board-height: root.keymap-height;
+                                    selected: root.keymap-selected;
+                                    title: root.keymap-title;
+                                    current: root.keymap-current;
+                                    locked: root.keymap-locked;
+                                    kinds: root.keymap-kinds;
+                                    kind: root.keymap-kind;
+                                    kind-pos: root.keymap-kind-pos;
+                                    choices: root.keymap-choices;
+                                    choice: root.keymap-choice;
+                                    key-label: root.keymap-key-label;
+                                    layer-changed(i) => {
+                                        root.keymap-layer-changed(i);
+                                    }
+                                    select(i) => {
+                                        root.keymap-select(i);
+                                    }
+                                    kind-changed(i) => {
+                                        root.keymap-kind-changed(i);
+                                    }
+                                    choice-changed(i) => {
+                                        root.keymap-choice-changed(i);
+                                    }
+                                    key-recorded(t, c, s, a, m) => {
+                                        root.keymap-key-recorded(t, c, s, a, m);
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.layout: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                LayoutContent {
+                                    card: card;
+                                    busy: root.busy;
+                                    import => {
+                                        root.layout-import();
+                                    }
+                                    remove => {
+                                        root.layout-remove();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.equalizer: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                EqualizerContent { card: card; }
+                            }
+                            if card.kind == CardKind.gestures: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                GesturesContent { card: card; }
+                            }
+                            if card.kind == CardKind.backlight: CardFrame {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                BacklightContent {
+                                    card: card;
+                                    mode <=> root.edit-backlight-mode;
+                                    level <=> root.edit-backlight-level;
+                                    edited => {
+                                        root.edited();
+                                    }
+                                }
+                            }
+                            if card.kind == CardKind.fnlock: RowCard {
+                                title: card.title;
+                                subtitle: card.subtitle;
+                                Toggle {
+                                    checked <=> root.edit-media-keys;
+                                    toggled => {
+                                        root.edited();
+                                    }
+                                }
                             }
                         }
                     }
-                    if root.dirty: VerticalLayout {
-                        alignment: center;
-                        FButton {
-                            text: "Verwerfen";
-                            enabled: !root.busy;
-                            clicked => {
-                                root.discard();
+                }
+
+                if !root.demo && !root.settings-open && (root.dirty || root.can-restore): Rectangle {
+                    height: 64px;
+                    background: Theme.window;
+                    Rectangle {
+                        y: 0;
+                        height: 1px;
+                        background: Theme.stroke;
+                    }
+                    HorizontalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: root.dirty ? "Nicht übernommene Änderungen" : root.restore-label;
+                                font-size: 13px;
+                                color: Theme.subtle;
+                                overflow: elide;
                             }
                         }
-                    }
-                    if root.dirty: VerticalLayout {
-                        alignment: center;
-                        FButton {
-                            text: root.busy ? "Wird geprüft …" : "Übernehmen …";
-                            primary: true;
-                            enabled: !root.busy;
-                            clicked => {
-                                root.apply();
+                        if !root.dirty && root.can-restore-original: VerticalLayout {
+                            alignment: center;
+                            FButton {
+                                text: "Ursprungszustand …";
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.restore(true);
+                                }
+                            }
+                        }
+                        if !root.dirty: VerticalLayout {
+                            alignment: center;
+                            FButton {
+                                text: "Letzte Änderung rückgängig …";
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.restore(false);
+                                }
+                            }
+                        }
+                        if root.dirty: VerticalLayout {
+                            alignment: center;
+                            FButton {
+                                text: "Verwerfen";
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.discard();
+                                }
+                            }
+                        }
+                        if root.dirty: VerticalLayout {
+                            alignment: center;
+                            FButton {
+                                text: root.busy ? "Wird geprüft …" : "Übernehmen …";
+                                primary: true;
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.apply();
+                                }
                             }
                         }
                     }
@@ -2324,6 +2548,14 @@ export component AppWindow inherits Window {
         }
         cancel => {
             root.cancel();
+        }
+    }
+
+    if !root.window-maximized: ResizeEdges {
+        width: root.width;
+        height: root.height;
+        resize(direction) => {
+            root.window-resize(direction);
         }
     }
 }

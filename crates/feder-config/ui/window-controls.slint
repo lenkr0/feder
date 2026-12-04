@@ -1,0 +1,159 @@
+// Own title bar: window buttons in the style of Windows 11 and edges for
+// resizing. The window itself has no frame (no-frame); Windows moves it
+// (drag_window), so snapping to the screen edges keeps working.
+//
+// Adapted from Hora (https://github.com/lenkr0/hora, crates/app/ui/
+// window-controls.slint), MIT License, by the same author; see THIRD_PARTY.md.
+
+import { Theme } from "theme.slint";
+
+// 0 = minimise, 1 = maximise, 2 = restore, 3 = close
+component CaptionButton inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    callback clicked();
+
+    property <bool> danger: root.kind == 3;
+    property <color> glyph: root.danger && ta.has-hover ? #ffffff : Theme.subtle;
+
+    width: 46px;
+    height: 36px;
+    background: ta.pressed
+        ? (root.danger ? #c42b1ccc : Theme.faint-strong)
+        : ta.has-hover ? (root.danger ? #c42b1c : Theme.faint) : transparent;
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    if root.kind == 0: Rectangle {
+        width: 10px;
+        height: 1px;
+        background: root.glyph;
+    }
+
+    if root.kind == 1: Rectangle {
+        width: 10px;
+        height: 10px;
+        border-width: 1px;
+        border-radius: 1.5px;
+        border-color: root.glyph;
+    }
+
+    if root.kind == 2: Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: "M 2.5 2.5 L 2.5 0.5 L 9.5 0.5 L 9.5 7.5 L 7.5 7.5 M 0.5 2.5 L 7.5 2.5 L 7.5 9.5 L 0.5 9.5 Z";
+        stroke: root.glyph;
+        stroke-width: 1px;
+    }
+
+    if root.kind == 3: Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: "M 0 0 L 10 10 M 10 0 L 0 10";
+        stroke: root.glyph;
+        stroke-width: 1px;
+    }
+
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component WindowControls inherits HorizontalLayout {
+    in property <bool> maximized;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+
+    spacing: 0px;
+    alignment: end;
+
+    CaptionButton {
+        kind: 0;
+        label: "Minimieren";
+        clicked => {
+            root.minimize();
+        }
+    }
+
+    CaptionButton {
+        kind: root.maximized ? 2 : 1;
+        label: root.maximized ? "Wiederherstellen" : "Maximieren";
+        clicked => {
+            root.toggle-maximize();
+        }
+    }
+
+    CaptionButton {
+        kind: 3;
+        label: "Schließen";
+        clicked => {
+            root.close();
+        }
+    }
+}
+
+// Area that moves the window: pressing drags it, a double click maximises.
+// We detect the double click ourselves because Windows takes over the mouse
+// after the first press.
+export component DragArea inherits TouchArea {
+    callback drag();
+    callback double-click();
+    property <duration> last-down: -1s;
+
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+            if animation-tick() - root.last-down < 450ms {
+                root.last-down = -1s;
+                root.double-click();
+            } else {
+                root.last-down = animation-tick();
+                root.drag();
+            }
+        }
+    }
+}
+
+// Invisible edges for resizing; directions as winit's ResizeDirection:
+// 0 north, 1 south, 2 west, 3 east, 4 NW, 5 NE, 6 SW, 7 SE
+export component ResizeEdges {
+    callback resize(int);
+    property <length> edge: 5px;
+    property <length> corner: 12px;
+
+    for zone[i] in [
+        { x: root.corner, y: 0px, w: root.width - 2 * root.corner, h: root.edge, dir: 0, cursor: 0 },
+        { x: root.corner, y: root.height - root.edge, w: root.width - 2 * root.corner, h: root.edge, dir: 1, cursor: 0 },
+        { x: 0px, y: root.corner, w: root.edge, h: root.height - 2 * root.corner, dir: 2, cursor: 1 },
+        { x: root.width - root.edge, y: root.corner, w: root.edge, h: root.height - 2 * root.corner, dir: 3, cursor: 1 },
+        { x: 0px, y: 0px, w: root.corner, h: root.edge, dir: 4, cursor: 2 },
+        { x: 0px, y: 0px, w: root.edge, h: root.corner, dir: 4, cursor: 2 },
+        { x: root.width - root.corner, y: 0px, w: root.corner, h: root.edge, dir: 5, cursor: 3 },
+        { x: root.width - root.edge, y: 0px, w: root.edge, h: root.corner, dir: 5, cursor: 3 },
+        { x: 0px, y: root.height - root.edge, w: root.corner, h: root.edge, dir: 6, cursor: 3 },
+        { x: 0px, y: root.height - root.corner, w: root.edge, h: root.corner, dir: 6, cursor: 3 },
+        { x: root.width - root.corner, y: root.height - root.edge, w: root.corner, h: root.edge, dir: 7, cursor: 2 },
+        { x: root.width - root.edge, y: root.height - root.corner, w: root.edge, h: root.corner, dir: 7, cursor: 2 },
+    ]: TouchArea {
+        x: zone.x;
+        y: zone.y;
+        width: zone.w;
+        height: zone.h;
+        mouse-cursor: zone.cursor == 0 ? MouseCursor.ns-resize : zone.cursor == 1 ? MouseCursor.ew-resize : zone.cursor == 2 ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.resize(zone.dir);
+            }
+        }
+    }
+}

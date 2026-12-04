@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
 /// UI language.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
     /// Follow the Windows display language.
@@ -15,6 +15,28 @@ pub enum Language {
     Auto,
     De,
     En,
+}
+
+/// Colour scheme of the configuration window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scheme {
+    /// Follow the Windows setting.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Scheme {
+    /// The value as written in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Scheme::System => "system",
+            Scheme::Light => "light",
+            Scheme::Dark => "dark",
+        }
+    }
 }
 
 /// All user settings. Unknown keys are ignored so that older versions can
@@ -27,6 +49,10 @@ pub struct Settings {
     pub language: Language,
     /// Device IDs that should not get a tray icon.
     pub hidden_devices: Vec<String>,
+    /// Colour scheme of the configuration window.
+    pub scheme: Scheme,
+    /// Look for new versions once a day.
+    pub update_check: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +61,8 @@ impl Default for Settings {
             low_battery_percent: 15,
             language: Language::Auto,
             hidden_devices: Vec::new(),
+            scheme: Scheme::System,
+            update_check: true,
         }
     }
 }
@@ -69,6 +97,25 @@ impl Settings {
         }
     }
 
+    /// Writes one setting into the file at `path`, keeping every other key
+    /// (also those of newer versions). Comments are not kept.
+    pub fn store(path: &Path, key: &str, value: impl Into<toml::Value>) -> Result<()> {
+        let mut table = match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str::<toml::Table>(&text).unwrap_or_else(|e| {
+                log::warn!("replacing unreadable {}: {e}", path.display());
+                toml::Table::new()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => toml::Table::new(),
+            Err(e) => return Err(Error::Io(e)),
+        };
+        table.insert(key.to_owned(), value.into());
+        let text = toml::to_string(&table).map_err(|e| Error::InvalidData(e.to_string()))?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(Error::Io)?;
+        }
+        std::fs::write(path, text).map_err(Error::Io)
+    }
+
     pub fn is_hidden(&self, device_id: &str) -> bool {
         self.hidden_devices.iter().any(|d| d == device_id)
     }
@@ -92,6 +139,28 @@ mod tests {
         assert_eq!(s.low_battery_percent, Settings::MAX_LOW_BATTERY_PERCENT);
         assert_eq!(s.language, Language::De);
         assert!(s.is_hidden("mock:a"));
+    }
+
+    #[test]
+    fn stores_one_key_and_keeps_the_others() {
+        let dir = std::env::temp_dir().join(format!("feder-settings-{}", std::process::id()));
+        let path = dir.join("settings.toml");
+        let _ = std::fs::remove_dir_all(&dir);
+        Settings::store(&path, "scheme", Scheme::Dark.key()).unwrap();
+        std::fs::write(
+            &path,
+            std::fs::read_to_string(&path).unwrap()
+                + "future_key = 1
+",
+        )
+        .unwrap();
+        Settings::store(&path, "update_check", false).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let s = Settings::from_toml(&text).unwrap();
+        assert_eq!(s.scheme, Scheme::Dark);
+        assert!(!s.update_check);
+        assert!(text.contains("future_key = 1"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

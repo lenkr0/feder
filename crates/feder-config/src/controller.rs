@@ -948,6 +948,7 @@ fn device_item(d: &DeviceView) -> DeviceItem {
         percent: i32::from(percent),
         charging: false,
         low: d.battery.is_some_and(|b| b.percent.is_some()) && percent <= LOW_PERCENT,
+        asleep: d.asleep,
     }
 }
 

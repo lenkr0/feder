@@ -110,6 +110,7 @@ fn device_item(spec: &MockSpec) -> DeviceItem {
         percent,
         charging,
         low: spec.battery.is_some() && !charging && percent <= 15,
+        asleep: false,
     }
 }
 

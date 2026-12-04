@@ -312,8 +312,8 @@ Die Projektregel lautet: Lesen ist immer erlaubt, Schreiben nur nach Rückfrage 
 **Entscheidung: Slint.** Es passt zum „federleicht“-Ziel, läuft in deiner RDP-Umgebung und auf jedem Freundes-PC und sieht unter Windows ordentlich aus. Der Mehraufwand gegenüber egui ist überschaubar, weil die Menge an Bedienelementen begrenzt ist: Schieberegler, Auswahl, Schalter, Farbe, EQ-Bänder, Tasten-Raster, Keymap-Raster. Fallback ist egui, falls die Keymap- oder Tasten-Editoren in Slint zu sperrig werden.
 
 **Anspruch „schön und modern“:**
-- Fluent-Stil im Look von Windows 11 als Basis.
-- Hell- und Dunkelmodus nach Systemeinstellung, Windows-Akzentfarbe.
+- Stil von shadcn/ui als Basis (entschieden 2026-12-04, ersetzt den Fluent-Stil): neutrale Zinc-Töne statt der Windows-Akzentfarbe, Schrift Inter (eingebettet), eigene Titelleiste wie bei Discord.
+- Hell- und Dunkelmodus nach Systemeinstellung, in den Einstellungen fest wählbar.
 - Abgerundete Karten, dezente Animationen bei Wertänderungen und Seitenwechseln, große Akku-Anzeigen mit Ladezustand.
 - Ein eigenes kleines Design-System (Farben, Abstände, Typografie) in einer `.slint`-Datei.
 
@@ -472,4 +472,6 @@ Jede Phase endet mit: läuft, getestet, `fmt`/`clippy`/`test` grün, kurzer Beri
 | Repo | zuerst privat, öffentlich mit v0.1.0; Anlegen, Öffentlichmachen und erster Push jeweils nach Rückfrage |
 | Logitech-Persistenz (Risiko 1) | **Onboard-Profil im Flash** (entschieden 2026-11-27): Feder ändert DPI-Stufen und Abfragerate im aktiven Onboard-Profil, mit Sicherung des ganzen Sektors, CRC-Prüfung, Rücklesen und Wiederherstellen. Der Daemon bleibt rein lesend. Format nach libratbag (MIT). |
 | Renderer (Software oder Skia) | offen, Entscheidung mit der Designprobe |
+| GUI-Design | **shadcn/ui-Stil** (entschieden 2026-12-04): neutrale Zinc-Töne, Inter, eigene Titelleiste (rahmenloses Fenster, Verschieben und Andocken über Windows), Hell/Dunkel nach System oder fest in den Einstellungen. |
+| Updates | **täglich prüfen, Installieren per Klick** (entschieden 2026-12-04): signierte Versionsdatei aus den GitHub-Releases, WinHTTP und Windows-Kryptografie ohne neue Abhängigkeiten; funktioniert erst mit öffentlichen Releases. |
 | GX87-Akku über den 2,4-GHz-Empfänger (Phase 10) | **aufgeschoben** (2026-12-04): Der Nutzer betreibt die GX87 derzeit nur am Kabel; Phase 10 kommt wieder dran, wenn der Empfänger genutzt wird. |

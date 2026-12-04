@@ -6,7 +6,18 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- New look for the configuration window in the style of shadcn/ui: neutral
+  zinc colours, the Inter typeface, tabs, switches, sliders and cards, in
+  light and dark mode.
+- The configuration window has its own title bar; Windows still moves the
+  window, so snapping to the screen edges keeps working.
+
 ### Added
+
+- Settings page in the configuration window: colour scheme (as Windows,
+  light or dark), stored in `settings.toml`.
 
 - The configuration window changes real devices: DPI stages, the active
   (or default) stage and the polling rate of the Razer Naga V2 HyperSpeed,

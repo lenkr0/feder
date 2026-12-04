@@ -17,5 +17,6 @@ pub mod registry;
 pub mod single_instance;
 pub mod watch;
 mod wide;
+pub mod window;
 
 pub use wide::{fill_wide, to_wide};

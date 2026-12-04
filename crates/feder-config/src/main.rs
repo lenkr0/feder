@@ -18,14 +18,15 @@ mod buttons;
 mod controller;
 mod demo;
 mod keymap;
+mod prefs;
 mod view;
 mod worker;
 
 use feder_core::logging::FileLogger;
 use feder_win::coordination::{self, CONFIG_MUTEX};
 use feder_win::single_instance::SingleInstance;
-use slint::{CloseRequestResponse, Color, ComponentHandle, ModelRc, SharedString, VecModel};
-use ui::{AppWindow, Theme};
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
+use ui::AppWindow;
 
 /// How long the window waits for the device thread when closing.
 const EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -46,13 +47,20 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(instance)
     };
 
-    let scheme = std::env::args()
+    // `--theme=light|dark` overrides the setting (screenshots, tests).
+    let scheme = match std::env::args()
         .find_map(|a| a.strip_prefix("--theme=").map(str::to_owned))
-        .unwrap_or_default();
+        .as_deref()
+    {
+        Some("light") => Some(1),
+        Some("dark") => Some(2),
+        _ => None,
+    };
+    select_backend()?;
     let app = AppWindow::new()?;
-    app.invoke_force_scheme(scheme.into());
-    apply_windows_accent(&app);
+    prefs::start(&app, scheme);
     app.set_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
+    install_window_controls(&app);
 
     let device_thread = if demo {
         demo::show(&app);
@@ -69,6 +77,10 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => CloseRequestResponse::HideWindow,
         });
 
+    app.show()?;
+    if let Some(hwnd) = window_handle(&app) {
+        feder_win::window::round_corners(hwnd);
+    }
     app.run()?;
     log::info!("window closed");
 
@@ -94,21 +106,91 @@ fn main() -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-/// Uses the user's Windows accent color (light and dark variants) if available.
-fn apply_windows_accent(app: &AppWindow) {
-    const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
-    let Some(palette) = feder_win::registry::read_binary(ACCENT, "AccentPalette") else {
-        return;
-    };
-    if palette.len() < 32 {
-        return;
+/// The software renderer on winit with a frameless window that keeps the
+/// Windows shadow. `SLINT_BACKEND` overrides it.
+fn select_backend() -> Result<(), slint::PlatformError> {
+    if std::env::var_os("SLINT_BACKEND").is_some() {
+        return Ok(());
     }
-    // Eight RGBA entries: Light3, Light2, Light1, Base, Dark1, Dark2, Dark3, ….
-    let entry =
-        |i: usize| Color::from_rgb_u8(palette[i * 4], palette[i * 4 + 1], palette[i * 4 + 2]);
-    let theme = app.global::<Theme>();
-    theme.set_accent_for_dark(entry(1));
-    theme.set_accent_for_light(entry(4));
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name("software".into())
+        .with_winit_window_attributes_hook(|attributes| {
+            use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
+            attributes.with_undecorated_shadow(true)
+        })
+        .select()
+}
+
+/// The window handle, once the window is shown.
+fn window_handle(app: &AppWindow) -> Option<isize> {
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    app.window()
+        .with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
+            RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+            _ => None,
+        })
+        .flatten()
+}
+
+/// Own title bar: moving (by Windows, so snapping works), resizing,
+/// minimising, maximising and closing (like the Windows close button, so a
+/// running write still keeps the window open).
+fn install_window_controls(app: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_030::winit::window::ResizeDirection;
+    let weak = app.as_weak();
+    app.on_window_drag(move || {
+        if let Some(app) = weak.upgrade() {
+            app.window().with_winit_window(|w| w.drag_window().ok());
+        }
+    });
+    let weak = app.as_weak();
+    app.on_window_resize(move |direction| {
+        let direction = match direction {
+            0 => ResizeDirection::North,
+            1 => ResizeDirection::South,
+            2 => ResizeDirection::West,
+            3 => ResizeDirection::East,
+            4 => ResizeDirection::NorthWest,
+            5 => ResizeDirection::NorthEast,
+            6 => ResizeDirection::SouthWest,
+            _ => ResizeDirection::SouthEast,
+        };
+        if let Some(app) = weak.upgrade() {
+            app.window()
+                .with_winit_window(|w| w.drag_resize_window(direction).ok());
+        }
+    });
+    let weak = app.as_weak();
+    app.on_window_minimize(move || {
+        if let Some(app) = weak.upgrade() {
+            app.window().set_minimized(true);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_window_toggle_maximize(move || {
+        if let Some(app) = weak.upgrade() {
+            let maximized = !app.window().is_maximized();
+            app.window().set_maximized(maximized);
+            app.set_window_maximized(maximized);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_window_close(move || {
+        if let Some(app) = weak.upgrade() {
+            let _ = app
+                .window()
+                .dispatch_event_with_result(slint::platform::WindowEvent::CloseRequested);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_window_changed(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_window_maximized(app.window().is_maximized());
+        }
+    });
 }
 
 fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {

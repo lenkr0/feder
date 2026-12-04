@@ -68,7 +68,8 @@ Technische Grundentscheidungen (Begründung in `docs/PLAN.md`):
 - Protokoll-Crates arbeiten nur gegen die Traits `HidTransport` und `ByteStream`, damit sie per Replay testbar sind.
 - Daemon und `feder-probe` sprechen Geräte nur über den `ReadOnly`-Transport an.
 - Schreiben läuft immer über `WritePlan` → Bestätigung → Backup → Ausführen → Rücklesen.
-- Die GUI soll schön und modern aussehen: Fluent-Stil, Hell-/Dunkelmodus nach System, Akzentfarbe.
+- Die GUI soll schön und modern aussehen: im Stil von shadcn/ui (neutrale Zinc-Töne, Schrift Inter),
+  eigene Titelleiste, Hell-/Dunkelmodus nach System und in den Einstellungen umschaltbar.
 
 - **Gerätedatenbank:** Gerätedefinitionen (VID/PID, Name, Protokollfamilie, Capabilities,
   Eigenheiten) sind Daten im TOML-Format, die beim Build eingebettet werden. Pro Gerät gibt es

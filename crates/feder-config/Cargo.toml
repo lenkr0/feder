@@ -17,11 +17,19 @@ feder-razer = { path = "../feder-razer" }
 feder-via = { path = "../feder-via" }
 feder-win.workspace = true
 log.workspace = true
+toml.workspace = true
 
 [dependencies.slint]
 version = "1.19.1"
 default-features = false
-features = ["std", "compat-1-2", "backend-winit", "renderer-software"]
+features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    # Frameless window: moving, resizing and the Windows shadow.
+    "unstable-winit-030",
+]
 
 [build-dependencies]
 slint-build = "1.19.1"

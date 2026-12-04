@@ -1,0 +1,59 @@
+// Design tokens: neutral colours in the style of shadcn/ui (Tailwind's zinc
+// scale), Inter as the typeface, light and dark mode. The token names are
+// Feder's; only the colour values follow the shadcn look.
+
+import { Palette } from "std-widgets.slint";
+
+// Inter (SIL Open Font License 1.1, see fonts/OFL.txt), cut down to Latin
+// characters, German punctuation and arrows.
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+
+export global Theme {
+    // 0 = follow Windows, 1 = light, 2 = dark (from the settings).
+    in-out property <int> scheme: 0;
+    out property <bool> dark: scheme == 2 || (scheme == 0 && Palette.color-scheme == ColorScheme.dark);
+
+    out property <string> font: "Inter";
+    out property <string> icon-font: "Segoe Fluent Icons";
+
+    // Surfaces
+    out property <color> window: dark ? #09090b : #ffffff;
+    out property <color> sidebar: dark ? #0f0f12 : #fafafa;
+    out property <color> titlebar: dark ? #0f0f12 : #fafafa;
+    out property <color> card: dark ? #111114 : #ffffff;
+    out property <color> card-hover: dark ? #18181b : #fafafa;
+    out property <color> popover: dark ? #18181b : #ffffff;
+    out property <color> muted: dark ? #27272a : #f4f4f5;
+    // Hover and selection backgrounds
+    out property <color> faint: dark ? #1f1f23 : #f4f4f5;
+    out property <color> faint-strong: dark ? #27272a : #e4e4e7;
+    // Lines and fields
+    out property <color> stroke: dark ? #27272a : #e4e4e7;
+    out property <color> input: dark ? #3f3f46 : #e4e4e7;
+    out property <color> ring: dark ? #71717a : #a1a1aa;
+    // Text
+    out property <color> text: dark ? #fafafa : #09090b;
+    out property <color> subtle: dark ? #a1a1aa : #71717a;
+
+    // Primary: near-black on light, near-white on dark.
+    out property <color> accent: dark ? #fafafa : #18181b;
+    out property <color> on-accent: dark ? #18181b : #fafafa;
+    out property <color> accent-hover: dark ? #e4e4e7 : #27272a;
+
+    // Status
+    out property <color> success: dark ? #22c55e : #16a34a;
+    out property <color> caution: dark ? #eab308 : #ca8a04;
+    out property <color> critical: dark ? #ef4444 : #dc2626;
+    out property <color> info: dark ? #60a5fa : #2563eb;
+
+    // Shadows only in light mode, as in shadcn.
+    out property <color> shadow: dark ? #00000000 : #0000000f;
+    out property <color> shadow-strong: dark ? #00000099 : #00000026;
+    out property <color> scrim: dark ? #000000b3 : #00000066;
+
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 12px;
+}
