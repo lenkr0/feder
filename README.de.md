@@ -31,6 +31,11 @@ Windows „Der Computer wurde durch Windows geschützt“ anzeigen. Klicke auf
 sprechen mit denselben Geräten und können Einstellungen überschreiben. Feder
 warnt dich, wenn eines davon läuft.
 
+**Updates:** Feder sucht einmal am Tag nach einer neuen Version (abschaltbar in
+den Einstellungen). Ein Update erscheint im Tray-Menü und im Konfig-Fenster und
+wird erst auf Klick installiert: Feder prüft die Signatur des Releases, ersetzt
+seine exe-Dateien in ihrem Ordner und startet neu.
+
 **Tray-Icons unter Windows 11:** Neue Icons landen im Überlaufmenü. Zieh sie auf
 die Taskleiste oder schalte sie unter *Einstellungen → Personalisierung →
 Taskleiste → Andere Symbole der Taskleiste* ein.

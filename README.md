@@ -28,6 +28,11 @@ show "Windows protected your PC". Click *More info* → *Run anyway*.
 to the same devices and may overwrite settings. Feder warns you if one of
 them is running.
 
+**Updates:** Feder looks for a new version once a day (switch it off in the
+settings). An update shows up in the tray menu and the configuration window
+and installs only when you click it: Feder checks the release signature,
+replaces its exes in their folder and restarts.
+
 **Tray icons on Windows 11:** new icons land in the overflow menu. Drag them
 onto the taskbar or enable them under *Settings → Personalization → Taskbar →
 Other system tray icons*.

@@ -18,6 +18,13 @@ All notable changes to Feder are documented here. The format follows
 
 - Settings page in the configuration window: colour scheme (as Windows,
   light or dark), stored in `settings.toml`.
+- Updates: the tray looks once a day for a new release (switchable in the
+  settings), the tray menu, the title bar and the settings page offer it,
+  and a click installs it: Feder loads the exes, checks them against the
+  release's signed manifest (ECDSA P-256 with Windows' own cryptography,
+  WinHTTP for the download, no new dependency), replaces them in their
+  folder and restarts. Works once the releases are public; see
+  `docs/updates.md`.
 
 - The configuration window changes real devices: DPI stages, the active
   (or default) stage and the polling rate of the Razer Naga V2 HyperSpeed,
