@@ -1,0 +1,39 @@
+[package]
+name = "feder-setup"
+description = "Feder Setup: installs Feder for the current user (no admin rights) and removes it again"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+feder-win.workspace = true
+log.workspace = true
+# Pure-Rust deflate for the packed program files (no C compiler needed).
+miniz_oxide = "0.8.9"
+# Shortcuts and the folder dialog are COM interfaces; only the setup uses them.
+windows = { version = "=0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+
+[dependencies.slint]
+version = "1.19.1"
+default-features = false
+features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "unstable-winit-030",
+]
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[lints]
+workspace = true

@@ -1045,6 +1045,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "feder-setup"
+version = "0.1.0"
+dependencies = [
+ "feder-win",
+ "log",
+ "miniz_oxide 0.8.9",
+ "slint",
+ "slint-build",
+ "windows",
+]
+
+[[package]]
 name = "feder-tray"
 version = "0.1.0"
 dependencies = [

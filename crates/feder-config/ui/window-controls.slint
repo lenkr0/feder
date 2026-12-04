@@ -71,6 +71,7 @@ component CaptionButton inherits Rectangle {
 
 export component WindowControls inherits HorizontalLayout {
     in property <bool> maximized;
+    in property <bool> can-maximize: true;
     callback minimize();
     callback toggle-maximize();
     callback close();
@@ -86,7 +87,7 @@ export component WindowControls inherits HorizontalLayout {
         }
     }
 
-    CaptionButton {
+    if root.can-maximize: CaptionButton {
         kind: root.maximized ? 2 : 1;
         label: root.maximized ? "Wiederherstellen" : "Maximieren";
         clicked => {

@@ -1,0 +1,392 @@
+// Feder Setup: install (or update) and uninstall, in the look of the
+// configuration window (theme, Inter, own title bar).
+
+import { Theme } from "../../feder-config/ui/theme.slint";
+import { WindowControls, DragArea } from "../../feder-config/ui/window-controls.slint";
+
+export { Theme }
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 36px;
+    min-width: max(96px, label.preferred-width + 32px);
+    border-radius: Theme.radius-md;
+    border-width: root.primary || root.danger ? 0 : 1px;
+    border-color: Theme.stroke;
+    background: root.danger
+        ? (touch.has-hover && root.enabled ? Theme.critical.darker(0.15) : Theme.critical)
+        : root.primary
+            ? (touch.has-hover && root.enabled ? Theme.accent-hover : Theme.accent)
+            : (touch.has-hover && root.enabled ? Theme.faint : Theme.card);
+    opacity: root.enabled ? 1 : 0.5;
+    animate background { duration: 120ms; }
+    label := Text {
+        text: root.text;
+        font-size: 13px;
+        font-weight: 500;
+        color: root.danger ? #ffffff : root.primary ? Theme.on-accent : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// shadcn-style checkbox with its label; the whole row is clickable.
+component Check inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    opacity: root.enabled ? 1 : 0.5;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.checked = !root.checked;
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: root.checked ? Theme.accent : touch.has-hover ? Theme.ring : Theme.input;
+                background: root.checked ? Theme.accent : transparent;
+                if root.checked: Path {
+                    width: 10px;
+                    height: 10px;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    commands: "M 1.5 5.2 L 4 7.6 L 8.6 2.4";
+                    stroke: Theme.on-accent;
+                    stroke-width: 1.6px;
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            font-size: 13px;
+            color: Theme.text;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+component Progress inherits Rectangle {
+    in property <float> value;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.muted;
+    Rectangle {
+        x: 0;
+        width: parent.width * max(0, min(1, root.value));
+        border-radius: 4px;
+        background: Theme.accent;
+        animate width { duration: 200ms; }
+    }
+}
+
+component Logo inherits Rectangle {
+    width: 48px;
+    height: 48px;
+    border-radius: 11px;
+    background: Theme.dark ? Theme.muted : #18181b;
+    Image {
+        source: @image-url("../../feder-config/ui/feather.svg");
+        colorize: #fafafa;
+        width: 30px;
+        height: 30px;
+    }
+}
+
+export component SetupWindow inherits Window {
+    // false: install or update; true: uninstall.
+    in property <bool> uninstall;
+    // 0 = options or confirmation, 1 = working, 2 = done, 3 = error.
+    in-out property <int> page;
+    in property <string> version;
+    // Version of an existing installation, "" if there is none.
+    in property <string> existing;
+    in-out property <string> folder;
+    in-out property <bool> desktop;
+    in-out property <bool> autostart: true;
+    in-out property <bool> start-now: true;
+    in-out property <bool> delete-data;
+    in property <float> progress;
+    in property <string> status;
+    in property <string> error;
+    callback pick-folder();
+    callback install();
+    callback remove();
+    callback finish();
+    callback close();
+    callback window-drag();
+    callback window-minimize();
+
+    property <string> heading: root.page == 3 ? "Das hat nicht geklappt"
+        : root.uninstall
+            ? (root.page == 2 ? "Feder wurde entfernt" : root.page == 1 ? "Feder wird entfernt …" : "Feder entfernen")
+            : root.existing != ""
+                ? (root.page == 2 ? "Feder ist aktualisiert" : root.page == 1 ? "Feder wird aktualisiert …" : "Feder aktualisieren")
+                : (root.page == 2 ? "Feder ist installiert" : root.page == 1 ? "Feder wird installiert …" : "Feder installieren");
+
+    title: root.uninstall ? "Feder entfernen" : "Feder Setup";
+    icon: @image-url("../../feder-config/ui/feather.svg");
+    no-frame: true;
+    width: 560px;
+    height: 400px;
+    background: Theme.window;
+    default-font-family: Theme.font;
+
+    VerticalLayout {
+        Rectangle {
+            height: 36px;
+            background: Theme.titlebar;
+            DragArea {
+                drag => {
+                    root.window-drag();
+                }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../../feder-config/ui/feather.svg");
+                        colorize: Theme.text;
+                        width: 16px;
+                        height: 16px;
+                    }
+                }
+                Text {
+                    text: root.title;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                WindowControls {
+                    horizontal-stretch: 0;
+                    can-maximize: false;
+                    minimize => {
+                        root.window-minimize();
+                    }
+                    close => {
+                        root.close();
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.stroke;
+            }
+        }
+
+        VerticalLayout {
+            padding: 28px;
+            padding-top: 24px;
+            spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 16px;
+                Logo { }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: root.heading;
+                        font-size: 20px;
+                        font-weight: 600;
+                        color: Theme.text;
+                    }
+                    Text {
+                        text: root.uninstall
+                            ? "Version " + root.existing
+                            : root.existing != "" && root.existing != root.version
+                                ? "Version " + root.existing + " → " + root.version
+                                : "Version " + root.version + " · nur für dich, ohne Administratorrechte";
+                        font-size: 13px;
+                        color: Theme.subtle;
+                    }
+                }
+            }
+
+            // Options for installing.
+            if !root.uninstall && root.page == 0: VerticalLayout {
+                spacing: 14px;
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Ordner";
+                        font-size: 13px;
+                        font-weight: 500;
+                        color: Theme.text;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            height: 36px;
+                            horizontal-stretch: 1;
+                            border-radius: Theme.radius-md;
+                            border-width: 1px;
+                            border-color: Theme.input;
+                            background: Theme.card;
+                            Text {
+                                x: 12px;
+                                width: parent.width - 24px;
+                                text: root.folder;
+                                font-size: 13px;
+                                color: Theme.text;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        Button {
+                            text: "Ändern …";
+                            enabled: root.existing == "";
+                            clicked => {
+                                root.pick-folder();
+                            }
+                        }
+                    }
+                }
+                Check {
+                    text: "Mit Windows starten (Akkus im Infobereich)";
+                    checked <=> root.autostart;
+                }
+                Check {
+                    text: "Verknüpfung auf dem Desktop";
+                    checked <=> root.desktop;
+                }
+                Text {
+                    text: "Feder kommt ins Startmenü und unter „Installierte Apps“. Updates installiert Feder später selbst.";
+                    font-size: 12px;
+                    color: Theme.subtle;
+                    wrap: word-wrap;
+                }
+            }
+
+            // Confirmation for uninstalling.
+            if root.uninstall && root.page == 0: VerticalLayout {
+                spacing: 14px;
+                Text {
+                    text: "Entfernt Feder aus " + root.folder + ", den Eintrag im Startmenü und den Autostart. Was Feder auf deinen Geräten gespeichert hat (DPI, Tasten, Beleuchtung), bleibt dort.";
+                    font-size: 13px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                Check {
+                    text: "Auch Einstellungen, Sicherungen und Protokolle löschen";
+                    checked <=> root.delete-data;
+                }
+            }
+
+            if root.page == 1: VerticalLayout {
+                spacing: 10px;
+                Text {
+                    text: root.status;
+                    font-size: 13px;
+                    color: Theme.text;
+                }
+                Progress {
+                    value: root.progress;
+                }
+            }
+
+            if root.page == 2: VerticalLayout {
+                spacing: 14px;
+                Text {
+                    text: root.uninstall
+                        ? "Danke, dass du Feder ausprobiert hast."
+                        : "Du findest Feder im Startmenü. Das Federsymbol im Infobereich zeigt die Akkus deiner Geräte.";
+                    font-size: 13px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                if !root.uninstall: Check {
+                    text: "Feder jetzt öffnen";
+                    checked <=> root.start-now;
+                }
+            }
+
+            if root.page == 3: Rectangle {
+                border-radius: Theme.radius-md + 2px;
+                border-width: 1px;
+                border-color: Theme.critical.transparentize(0.6);
+                background: Theme.critical.transparentize(0.92);
+                VerticalLayout {
+                    padding: 12px;
+                    padding-left: 16px;
+                    Text {
+                        text: root.error;
+                        font-size: 13px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                if root.page == 0: Button {
+                    text: "Abbrechen";
+                    clicked => {
+                        root.close();
+                    }
+                }
+                if root.page == 0 && !root.uninstall: Button {
+                    text: root.existing != "" ? "Aktualisieren" : "Installieren";
+                    primary: true;
+                    clicked => {
+                        root.install();
+                    }
+                }
+                if root.page == 0 && root.uninstall: Button {
+                    text: "Entfernen";
+                    danger: true;
+                    clicked => {
+                        root.remove();
+                    }
+                }
+                if root.page == 3: Button {
+                    text: "Noch einmal";
+                    clicked => {
+                        root.page = 0;
+                    }
+                }
+                if root.page >= 2: Button {
+                    text: root.page == 2 && !root.uninstall ? "Fertig" : "Schließen";
+                    primary: true;
+                    clicked => {
+                        root.finish();
+                    }
+                }
+            }
+        }
+    }
+}
