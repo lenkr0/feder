@@ -8,7 +8,9 @@ konfiguriert sie – als schlanke Alternative zu Logitech G HUB, Logi Options+
 und Razer Synapse.
 
 - **Winzig:** Der Hintergrundprozess braucht rund 1 MB RAM und im Leerlauf keine CPU.
-- **Portabel:** zwei `.exe`-Dateien, kein Installer, keine Admin-Rechte.
+- **Ohne Admin-Rechte:** Ein kleines Setup installiert Feder nur für deinen
+  Benutzer (Startmenü, *Installierte Apps*), oder du entpackst das portable ZIP
+  an einen beliebigen Ort.
 - **Ehrlich:** Lesen ist frei, aber Feder schreibt nie auf ein Gerät, ohne dir
   vorher genau zu zeigen, was sich ändert – und legt ein Backup an, damit du
   zurück kannst.
@@ -19,9 +21,21 @@ und Razer Synapse.
 
 ## Download
 
-Lade das aktuelle ZIP von der [Release-Seite](https://github.com/lenkr0/feder/releases/latest),
-entpacke es an einen beliebigen Ort und starte `feder-tray.exe`. Wer mag, prüft
-den Download gegen die veröffentlichten SHA256-Prüfsummen.
+Auf der [Release-Seite](https://github.com/lenkr0/feder/releases/latest) gibt es
+Feder auf zwei Arten:
+
+- **`Feder-Setup-<version>.exe` (empfohlen):** installiert Feder nur für deinen
+  Benutzer nach `%LOCALAPPDATA%\Programs\Feder` (Ordner änderbar), ohne
+  Admin-Rechte. Danach findest du Feder im Startmenü (öffnet das
+  Konfig-Fenster und startet die Akkuanzeige, falls sie nicht läuft) und unter
+  *Einstellungen → Apps → Installierte Apps*, wo du es auch wieder entfernst.
+  Wahlweise mit Windows starten (vorausgewählt) und eine Desktop-Verknüpfung.
+  Beim Entfernen bleiben Einstellungen und Sicherungen erhalten, außer du
+  setzt das Häkchen zum Löschen.
+- **`feder-<version>-windows-x64.zip` (portabel):** entpacken, wo du willst,
+  und `feder-tray.exe` starten. Es wird nichts eingetragen.
+
+Wer mag, prüft den Download gegen die veröffentlichten SHA256-Prüfsummen.
 
 **Windows SmartScreen:** Die Builds sind noch nicht signiert, daher kann
 Windows „Der Computer wurde durch Windows geschützt“ anzeigen. Klicke auf
@@ -34,7 +48,8 @@ warnt dich, wenn eines davon läuft.
 **Updates:** Feder sucht einmal am Tag nach einer neuen Version (abschaltbar in
 den Einstellungen). Ein Update erscheint im Tray-Menü und im Konfig-Fenster und
 wird erst auf Klick installiert: Feder prüft die Signatur des Releases, ersetzt
-seine exe-Dateien in ihrem Ordner und startet neu.
+seine exe-Dateien in ihrem Ordner und startet neu. Das klappt bei der
+installierten und der portablen Version gleichermaßen.
 
 **Tray-Icons unter Windows 11:** Neue Icons landen im Überlaufmenü. Zieh sie auf
 die Taskleiste oder schalte sie unter *Einstellungen → Personalisierung →

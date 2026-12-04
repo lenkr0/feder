@@ -11,6 +11,7 @@ source, license and the files it went into.
 | Source | License | Taken into |
 |---|---|---|
 | [Hora](https://github.com/lenkr0/hora) (same author) | MIT | `crates/feder-config/ui/window-controls.slint` (window buttons, drag area, resize edges) and the frameless-window wiring in `crates/feder-config/src/main.rs` |
+| [Hora](https://github.com/lenkr0/hora) (same author) | MIT | the setup: payload format (`crates/feder-setup/src/payload.rs`, deflate instead of xz), per-user installation and uninstallation (`install.rs`), shortcuts, known folders and the folder dialog (`win.rs`) |
 
 ## Fonts
 
@@ -26,6 +27,9 @@ source, license and the files it went into.
 | [windows-sys](https://github.com/microsoft/windows-rs) | MIT OR Apache-2.0 | all binaries |
 | [serde](https://serde.rs), [toml](https://github.com/toml-rs/toml) | MIT OR Apache-2.0 | all binaries |
 | [log](https://github.com/rust-lang/log) | MIT OR Apache-2.0 | all binaries |
+| [windows](https://github.com/microsoft/windows-rs) | MIT OR Apache-2.0 | `Feder-Setup.exe` |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide), [adler2](https://github.com/oyvindln/adler2), [simd-adler32](https://github.com/mcountryman/simd-adler32) | MIT OR Zlib OR Apache-2.0; 0BSD OR MIT OR Apache-2.0; MIT | `Feder-Setup.exe` (deflate for the packed program files) |
+| [Slint](https://slint.dev) | GPL-3.0-only (one of Slint's license options) | `Feder-Setup.exe` (and its copy `uninstall.exe`) |
 
 Because Slint is used under GPL-3.0-only, the `feder-config.exe` binary as a
 whole is distributed under GPL-3.0. Feder's own source files stay

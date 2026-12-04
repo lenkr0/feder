@@ -1,6 +1,10 @@
 # Updates
 
-Feder updates its portable exes itself, without an installer and without admin rights.
+Feder updates its exes itself, without admin rights: the portable copy and the copy installed
+with Feder Setup (`%LOCALAPPDATA%\Programs\Feder`) alike. For the installed copy the updater also
+sets the version shown under "Installed apps" (`DisplayVersion` in
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Feder`). Running a newer
+`Feder-Setup.exe` over an installation is the other way to update it.
 
 ## How it works
 
@@ -32,8 +36,9 @@ Feder says so.
 The release workflow (`.github/workflows/release.yml`) signs `update.txt` with the repository
 secret **`FEDER_UPDATE_KEY`** (192 hex digits: `X || Y || d` of the P-256 key) using
 `cargo run -p feder-win --example update-sign -- manifest <version> <folder> <out>` and publishes
-the three exes, `update.txt` and `update.sig` next to the ZIP. Without the secret the workflow
-stops.
+the three exes, `update.txt` and `update.sig` next to the ZIP and `Feder-Setup-<version>.exe`.
+Without the secret the workflow stops. Before publishing, the workflow installs and removes the
+setup silently (`scripts/installer-test.ps1`).
 
 **Key handling.** The key pair was created with
 `cargo run -p feder-win --example update-sign -- keygen <file>`. The private key belongs only in

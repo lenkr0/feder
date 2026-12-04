@@ -60,9 +60,11 @@ Detailplanung, Crate-Auswahl und offene Risiken stehen in [docs/PLAN.md](docs/PL
 | `feder-tray`   | Immer laufender Daemon: nur Win32, kein GUI-Framework |
 | `feder-config` | Separate GUI-Exe (Slint), nur bei Bedarf gestartet, beendet sich beim Schließen |
 | `feder-probe`  | Konsolen-Werkzeug: Geräteliste, Mitschnitte (nur lesend), Report für „Neues Gerät“ |
+| `feder-setup`  | Setup-Exe (Slint) für die Installation pro Benutzer ohne Admin-Rechte; ohne angehängte Dateien ist sie das Deinstallationsprogramm |
 
 Technische Grundentscheidungen (Begründung in `docs/PLAN.md`):
-- Win32 über `windows-sys` 0.61 (festgepinnt). Kein WinRT im Daemon.
+- Win32 über `windows-sys` 0.61 (festgepinnt). Kein WinRT im Daemon. Nur `feder-setup` nutzt
+  zusätzlich das `windows`-Crate (COM für Verknüpfungen und den Ordnerdialog).
 - Tray und HID-Schicht sind eigene Implementierungen; `tray-icon` und `hidapi` werden nicht verwendet.
 - Weder Daemon noch GUI nutzen eine Async-Runtime.
 - Protokoll-Crates arbeiten nur gegen die Traits `HidTransport` und `ByteStream`, damit sie per Replay testbar sind.
@@ -106,10 +108,12 @@ cargo test --workspace
 ## GitHub und Weitergabe
 
 - **Vor dem Anlegen des Repos, vor dem Öffentlichmachen und vor dem ersten Push den Nutzer fragen.**
-- Verteilt werden portable `.exe`-Dateien ohne Admin-Rechte; ein Installer ist nicht nötig.
-- CI bei jedem Push/PR auf `windows-latest`: fmt, clippy `-D warnings`, test (mit Replay-Fixtures).
-- Release-Workflow bei Tag `v*`: Release-Build, beide `.exe` als ZIP, SHA256-Prüfsummen,
-  GitHub Release mit Changelog.
+- Verteilt werden ein Setup (`Feder-Setup-<version>.exe`, Installation pro Benutzer ohne
+  Admin-Rechte, Startmenü, „Installierte Apps“) und ein portables ZIP.
+- CI bei jedem Push/PR auf `windows-latest`: fmt, clippy `-D warnings`, test (mit Replay-Fixtures)
+  und ein stiller Installationstest des Setups (`scripts/installer-test.ps1`).
+- Release-Workflow bei Tag `v*`: Release-Build, Setup, Exes als ZIP, SHA256-Prüfsummen,
+  signierte Update-Datei, GitHub Release mit Changelog.
 - README auf Deutsch und Englisch mit Download-Link, Gerätetabelle, Hinweis auf die
   SmartScreen-Warnung und dem Hinweis, Synapse/G HUB/Options+ vorher zu beenden.
 - Issue-Vorlagen: Bug-Report und „Neues Gerät unterstützen“ (mit Report aus dem Mitschnitt-Werkzeug).

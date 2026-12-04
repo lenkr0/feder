@@ -7,7 +7,8 @@ of your mice, keyboards and headphones in the notification area and configures
 them, as a lean alternative to Logitech G HUB, Logi Options+ and Razer Synapse.
 
 - **Tiny:** the background process uses about 1 MB of RAM and no CPU while idle.
-- **Portable:** two `.exe` files, no installer, no admin rights.
+- **No admin rights:** a small setup installs Feder for your user only (Start
+  menu, *Installed apps*), or unpack the portable ZIP anywhere.
 - **Honest:** reads freely, but never writes to a device without showing you
   exactly what will change, and keeps a backup so you can go back.
 
@@ -17,9 +18,20 @@ them, as a lean alternative to Logitech G HUB, Logi Options+ and Razer Synapse.
 
 ## Download
 
-Get the latest ZIP from the [releases page](https://github.com/lenkr0/feder/releases/latest),
-unpack it anywhere and start `feder-tray.exe`. Check the download against the
-published SHA256 checksums if you like.
+On the [releases page](https://github.com/lenkr0/feder/releases/latest) you
+find two ways to get Feder:
+
+- **`Feder-Setup-<version>.exe` (recommended):** installs Feder for your user
+  to `%LOCALAPPDATA%\Programs\Feder` (folder can be changed), without admin
+  rights. Feder then shows up in the Start menu (it opens the configuration
+  window and starts the battery display if it is not running) and under
+  *Settings → Apps → Installed apps*, where you can remove it again. Optional:
+  start with Windows (on by default) and a desktop shortcut. Removing it keeps
+  your settings and backups unless you tick the box to delete them.
+- **`feder-<version>-windows-x64.zip` (portable):** unpack it anywhere and
+  start `feder-tray.exe`. Nothing is registered.
+
+Check the download against the published SHA256 checksums if you like.
 
 **Windows SmartScreen:** the builds are not code-signed yet, so Windows may
 show "Windows protected your PC". Click *More info* → *Run anyway*.
@@ -31,7 +43,8 @@ them is running.
 **Updates:** Feder looks for a new version once a day (switch it off in the
 settings). An update shows up in the tray menu and the configuration window
 and installs only when you click it: Feder checks the release signature,
-replaces its exes in their folder and restarts.
+replaces its exes in their folder and restarts. This works for the installed
+and the portable version alike.
 
 **Tray icons on Windows 11:** new icons land in the overflow menu. Drag them
 onto the taskbar or enable them under *Settings → Personalization → Taskbar →

@@ -6,6 +6,24 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Feder Setup (`Feder-Setup-<version>.exe`) next to the portable ZIP: installs
+  Feder for the current user to `%LOCALAPPDATA%\Programs\Feder` (folder can
+  be changed) without admin rights, in the look of the configuration window.
+  Feder gets a Start menu entry (opens the configuration window and starts
+  the tray if it is not running), an entry under "Installed apps" with an
+  uninstaller (settings and backups stay unless you choose otherwise), and
+  optionally autostart and a desktop shortcut. Running a newer setup updates
+  the installation in place; silent mode (`/S`) for scripts.
+- Feder's own app icon (`feder.ico`) for the shortcuts and "Installed apps".
+
+### Changed
+
+- An update through Feder's own updater also updates the version shown under
+  "Installed apps".
+- CI installs and removes Feder with the setup on every push.
+
 ## [0.1.0] - 2026-12-04
 
 ### Changed
