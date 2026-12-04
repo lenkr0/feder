@@ -435,7 +435,7 @@ Jede Phase endet mit: läuft, getestet, `fmt`/`clippy`/`test` grün, kurzer Beri
 | **7** | Seitentasten-Editor für Naga V2 HS und Naga X: Tastenliste vom Gerät, beide Ebenen (normal/HyperShift), Persistenz über Bank 1, Schutz der Linksklick-Taste, Komplett-Backup. | A: Naga V2 HS (Dongle), Naga X | Die FF14-Hotbar-Belegung übersteht Aus- und Wiedereinschalten. |
 | **8** | MX Keys S: Beleuchtung (0x1982) und Fn-Lock (0x40A3). GX87: VIA-Keymap (Protokollversion erkennen, Keycodes v9–v13), eigene Layout-Definition plus Import einer VIA-JSON, RGB über Custom-Channel 3. | A: MX Keys S, GX87 per Kabel | Keymap ändern, zurücksetzen und erneut lesen funktioniert. |
 | **9** | Kopfhörer-Steuerung (RFCOMM nur bei offener GUI). Momentum 4: ANC, adaptives ANC, Transparenz, Windschutz. EarFun: Akku links/rechts/Case, ANC-Modi, 10-Band-EQ, Gesten. | A: beide Kopfhörer am Entwicklungsrechner | Einstellungen übernehmen sich ohne Audio-Aussetzer. |
-| **10** | GX87-Akku: (1) bekanntes MCHOSE-V1-Protokoll nur lesend testen; (2) falls nötig: Anleitung für USBPcap/Wireshark-Mitschnitte der MCHOSE-Software und gemeinsame Auswertung. | GX87 mit 2,4-GHz-Empfänger (A oder B) | Akkustand im Tray oder dokumentiertes Ergebnis, warum es nicht geht. |
+| **10** | **Aufgeschoben** (2026-12-04: die GX87 läuft derzeit nur am Kabel). GX87-Akku: (1) bekanntes MCHOSE-V1-Protokoll nur lesend testen; (2) falls nötig: Anleitung für USBPcap/Wireshark-Mitschnitte der MCHOSE-Software und gemeinsame Auswertung. | GX87 mit 2,4-GHz-Empfänger (A oder B) | Akkustand im Tray oder dokumentiertes Ergebnis, warum es nicht geht. |
 | **11** | Release-Workflow fertigstellen (Changelog-Auszug in den Release-Notes), README mit Screenshots, Gerätetabelle aus der Datenbank, Issue-Vorlagen. Optional: Antrag auf kostenlose SignPath-Signierung. **→ v1.0.0** | – | Ein Freund kann Feder ohne Hilfe installieren und einen Geräte-Report erstellen. |
 
 ---
@@ -472,3 +472,4 @@ Jede Phase endet mit: läuft, getestet, `fmt`/`clippy`/`test` grün, kurzer Beri
 | Repo | zuerst privat, öffentlich mit v0.1.0; Anlegen, Öffentlichmachen und erster Push jeweils nach Rückfrage |
 | Logitech-Persistenz (Risiko 1) | **Onboard-Profil im Flash** (entschieden 2026-11-27): Feder ändert DPI-Stufen und Abfragerate im aktiven Onboard-Profil, mit Sicherung des ganzen Sektors, CRC-Prüfung, Rücklesen und Wiederherstellen. Der Daemon bleibt rein lesend. Format nach libratbag (MIT). |
 | Renderer (Software oder Skia) | offen, Entscheidung mit der Designprobe |
+| GX87-Akku über den 2,4-GHz-Empfänger (Phase 10) | **aufgeschoben** (2026-12-04): Der Nutzer betreibt die GX87 derzeit nur am Kabel; Phase 10 kommt wieder dran, wenn der Empfänger genutzt wird. |
