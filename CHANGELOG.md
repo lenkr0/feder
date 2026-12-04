@@ -56,6 +56,13 @@ All notable changes to Feder are documented here. The format follows
   colour, brightness and speed. Values take effect at once and are then
   saved in the keyboard. Tested on the device: red, unplug and plug in,
   undo.
+- VIA definition files (the JSON a keyboard maker publishes for the VIA
+  app) can be imported in the configuration window: for VIA keyboards Feder
+  has no layout for, which are now listed with an import button, or to
+  replace Feder's own layout. Feder reads key positions, matrix size,
+  keyboard-specific keycodes and the RGB matrix menu, keeps a copy in
+  `%APPDATA%\Feder\layouts` and can remove it again. Tested with the
+  GX87's community definition.
 - Key names use the character a key types, so dead keys show `^` and `´`
   instead of their Windows names.
 - "Letzte Änderung rückgängig" and "Ursprungszustand" restore the newest

@@ -35,7 +35,7 @@ GPL-3.0-or-later.
 | [momentumctl](https://codeberg.org/galen/momentumctl) | MIT | Sennheiser protocol facts |
 | [sennheiser-desktop-client PROTOCOL.md](https://github.com/Oein/sennheiser-desktop-client) | no license | Sennheiser protocol facts |
 | [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) | AGPL-3.0-or-later | EarFun protocol facts |
-| [QMK](https://github.com/qmk/qmk_firmware), [VIA](https://github.com/the-via/app) | GPL-2.0+ / GPL-3.0 | VIA protocol and keycode numbers (facts, no code) |
+| [QMK](https://github.com/qmk/qmk_firmware), [VIA](https://github.com/the-via/app) | GPL-2.0+ / GPL-3.0 | VIA protocol, keycode numbers and the definition file format incl. KLE layouts (facts, no code) |
 | [GX87-VIA-JSON-file](https://github.com/Ericbai0808/GX87-VIA-JSON-file) | no license | GX87 matrix size, the names of its connection keycodes, its lighting effect numbers and brightness range (facts only; no file used, Feder's GX87 layout is its own) |
 
 Details and confidence levels: `docs/research/`.
