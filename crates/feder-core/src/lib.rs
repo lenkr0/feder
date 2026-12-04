@@ -25,6 +25,7 @@ pub mod mock;
 pub mod registry;
 pub mod settings;
 pub mod transport;
+pub mod update;
 pub mod write;
 
 pub use battery::{Battery, ChargeState};

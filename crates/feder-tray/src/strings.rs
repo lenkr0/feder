@@ -24,6 +24,11 @@ pub struct Strings {
     pub conflict_body: &'static str,
     /// Separator between number and percent sign ("87 %" in German, "87%" in English).
     pub percent_sep: &'static str,
+    /// Menu entry; `{version}` is replaced.
+    pub update_install: &'static str,
+    pub update_title: &'static str,
+    /// Balloon text; `{version}` is replaced.
+    pub update_body: &'static str,
 }
 
 pub static DE: Strings = Strings {
@@ -43,6 +48,9 @@ pub static DE: Strings = Strings {
     conflict_title: "Hersteller-Software läuft",
     conflict_body: "{app} spricht mit denselben Geräten und kann Einstellungen überschreiben. Bitte beenden, solange du Feder nutzt.",
     percent_sep: " ",
+    update_install: "Update auf {version} installieren …",
+    update_title: "Update verfügbar",
+    update_body: "Feder {version} ist da. Installieren über das Menü im Infobereich oder in den Einstellungen.",
 };
 
 pub static EN: Strings = Strings {
@@ -62,6 +70,9 @@ pub static EN: Strings = Strings {
     conflict_title: "Vendor software is running",
     conflict_body: "{app} talks to the same devices and may overwrite settings. Please quit it while you use Feder.",
     percent_sep: "",
+    update_install: "Install update {version} …",
+    update_title: "Update available",
+    update_body: "Feder {version} is out. Install it from the tray menu or in the settings.",
 };
 
 /// Picks the texts for the configured language.

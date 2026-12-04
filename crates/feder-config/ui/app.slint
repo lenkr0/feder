@@ -2086,6 +2086,8 @@ export component AppWindow inherits Window {
                 }
                 if root.update-version != "": VerticalLayout {
                     alignment: center;
+                    horizontal-stretch: 0;
+                    padding-right: 8px;
                     Rectangle {
                         height: 24px;
                         width: hint.preferred-width;
@@ -2110,6 +2112,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 WindowControls {
+                    horizontal-stretch: 0;
                     maximized: root.window-maximized;
                     minimize => {
                         root.window-minimize();

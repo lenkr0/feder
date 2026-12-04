@@ -29,11 +29,26 @@ jobs:
         shell: pwsh
         run: ./scripts/package.ps1 -Version "${{ github.ref_name }}"
 
+      # update.txt (version, sizes, SHA-256 of the exes) and update.sig
+      # (ECDSA P-256): Feder installs only updates signed with this key.
+      - name: Sign the update
+        shell: pwsh
+        env:
+          FEDER_UPDATE_KEY: ${{ secrets.FEDER_UPDATE_KEY }}
+        run: |
+          if (-not $env:FEDER_UPDATE_KEY) { throw 'Secret FEDER_UPDATE_KEY is missing: Feder accepts no unsigned update' }
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $stage = (Get-ChildItem dist -Directory | Select-Object -First 1).FullName
+          cargo run --release -p feder-win --example update-sign -- manifest $version $stage dist
+          if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
+
       - name: Publish GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag (Get-ChildItem dist/*.zip).FullName dist/SHA256SUMS.txt `
-            --title "Feder $tag" --notes-file dist/release-notes.md
+          $stage = (Get-ChildItem dist -Directory | Select-Object -First 1).FullName
+          # The updater loads the exes one by one; the ZIP is for manual downloads.
+          $files = @((Get-ChildItem dist/*.zip).FullName, 'dist/SHA256SUMS.txt', 'dist/update.txt', 'dist/update.sig') + (Get-ChildItem "$stage/*.exe").FullName
+          gh release create $tag @files --title "Feder $tag" --notes-file dist/release-notes.md

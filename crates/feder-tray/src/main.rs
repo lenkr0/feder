@@ -20,6 +20,7 @@ mod window;
 
 use feder_core::Settings;
 use feder_core::logging::FileLogger;
+use feder_win::coordination::TRAY_MUTEX;
 use feder_win::paths;
 use feder_win::single_instance::SingleInstance;
 
@@ -30,7 +31,7 @@ fn main() {
         let _ = FileLogger::install(dir.join("feder-tray.log"), log::LevelFilter::Info);
     }
 
-    let Some(_instance) = SingleInstance::acquire("Local\\Feder.Tray") else {
+    let Some(_instance) = SingleInstance::acquire(TRAY_MUTEX) else {
         log::info!("another instance is already running");
         return;
     };

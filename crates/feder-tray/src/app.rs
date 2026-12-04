@@ -8,11 +8,12 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use feder_bt::BtBackend;
 use feder_core::mock::MockBackend;
+use feder_core::update::{self as core_update, UpdateState, Version};
 use feder_core::{Battery, DeviceId, Family, Registry, RegistryEvent, Settings};
 use feder_hidpp::backend::HidppBackend;
 use feder_razer::backend::{Pause, RazerBackend};
@@ -21,6 +22,7 @@ use feder_win::bt::BtWatcher;
 use feder_win::coordination;
 use feder_win::hid::WinHidProvider;
 use feder_win::watch::HidWatcher;
+use feder_win::{paths, update};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Shell::NIN_SELECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -44,16 +46,28 @@ const RESCAN_DELAY_MS: u32 = 400;
 const RESUME_DELAY_MS: u32 = 3000;
 /// Posted by device watchers (from a Windows thread-pool thread).
 const WM_DEVICES_CHANGED: u32 = WM_APP + 2;
+/// Posted by the update check thread.
+const WM_UPDATE_RESULT: u32 = WM_APP + 3;
+/// First update check after start, then a look every hour whether one is due.
+const TIMER_UPDATE_FIRST: usize = 3;
+const TIMER_UPDATE: usize = 4;
+const UPDATE_FIRST_DELAY_MS: u32 = 60_000;
+const UPDATE_TICK_MS: u32 = 60 * 60 * 1000;
 const LOGO_UID: u32 = 1;
 const FIRST_DEVICE_UID: u32 = 100;
 const CMD_OPEN_CONFIG: u32 = 1;
 const CMD_AUTOSTART: u32 = 2;
 const CMD_QUIT: u32 = 3;
+const CMD_UPDATE: u32 = 4;
 const AUTOSTART_NAME: &str = "Feder";
 /// A warning is shown again only after the level rose this far above the threshold.
 const WARNING_HYSTERESIS: u8 = 5;
 /// `NIN_SELECT | NINF_KEY` (keyboard selection); not exported by windows-sys.
 const NIN_KEYSELECT: u32 = NIN_SELECT | 0x1;
+
+/// Where the update check thread leaves its result: `Ok(Some(newer))`,
+/// `Ok(None)` (up to date) or the error.
+type UpdateSlot = Arc<Mutex<Option<Result<Option<Version>, String>>>>;
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -143,6 +157,13 @@ struct App {
     taskbar_created: u32,
     /// Sent by the configuration window after writing and when it closes.
     refresh_requested: u32,
+    /// Sent by the configuration window before an update replaces the exes.
+    quit_requested: u32,
+    /// What the update checks found (shared with the configuration window).
+    update: UpdateState,
+    /// Result of a running update check: `Ok(Some(newer version))`.
+    update_result: UpdateSlot,
+    update_running: bool,
     exe: Option<PathBuf>,
     _bt_watcher: Option<BtWatcher>,
     _hid_watcher: Option<HidWatcher>,
@@ -165,6 +186,12 @@ impl App {
             conflicts_reported: HashSet::new(),
             taskbar_created: window::register_message("TaskbarCreated"),
             refresh_requested: coordination::refresh_message(),
+            quit_requested: coordination::quit_message(),
+            update: update_state_file()
+                .map(|p| UpdateState::load(&p))
+                .unwrap_or_default(),
+            update_result: Arc::new(Mutex::new(None)),
+            update_running: false,
             exe: std::env::current_exe().ok(),
             _bt_watcher: (!demo).then(|| watch_bluetooth(hwnd)).flatten(),
             _hid_watcher: (!demo).then(|| watch_hid(hwnd)).flatten(),
@@ -193,6 +220,82 @@ impl App {
         let events = self.registry.rescan(Instant::now());
         self.process(&events);
         self.check_conflicts();
+        if !self.demo {
+            if let Some(dir) = update::install_dir() {
+                update::cleanup(&dir, update_download_dir().as_deref());
+            }
+            window::set_timer(self.hwnd, TIMER_UPDATE_FIRST, UPDATE_FIRST_DELAY_MS);
+        }
+    }
+
+    /// Starts an update check in the background if it is switched on and
+    /// due (the last successful one is about a day old).
+    fn maybe_check_update(&mut self) {
+        let enabled = paths::settings_file()
+            .map(|p| Settings::load(&p))
+            .unwrap_or_default()
+            .update_check;
+        if let Some(path) = update_state_file() {
+            self.update = UpdateState::load(&path);
+        }
+        if !enabled || self.demo || self.update_running || !self.update.due(core_update::unix_now())
+        {
+            return;
+        }
+        self.update_running = true;
+        let slot = self.update_result.clone();
+        let target = self.hwnd as isize;
+        let spawned = std::thread::Builder::new()
+            .name("update check".into())
+            .spawn(move || {
+                let result = update::check(&update::base_url())
+                    .map(|m| (m.version > Version::current()).then_some(m.version))
+                    .map_err(|e| e.to_string());
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+                // SAFETY: posting to our own window from another thread.
+                unsafe { PostMessageW(target as HWND, WM_UPDATE_RESULT, 0, 0) };
+            });
+        if spawned.is_err() {
+            self.update_running = false;
+        }
+    }
+
+    fn on_update_result(&mut self) {
+        self.update_running = false;
+        let Some(result) = self
+            .update_result
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+        else {
+            return;
+        };
+        match result {
+            Ok(newer) => {
+                self.update.checked = Some(core_update::unix_now());
+                self.update.available = newer.map(|v| v.to_string());
+                if let Some(version) = newer {
+                    log::info!("update available: {version}");
+                    let version = version.to_string();
+                    if self.update.notified.as_deref() != Some(version.as_str()) {
+                        self.notify_any(
+                            self.strings.update_title,
+                            &self.strings.update_body.replace("{version}", &version),
+                        );
+                        self.update.notified = Some(version);
+                    }
+                } else {
+                    log::info!("no update available");
+                }
+                if let Some(path) = update_state_file()
+                    && let Err(e) = self.update.save(&path)
+                {
+                    log::warn!("cannot save the update state: {e}");
+                }
+            }
+            // Not saved: the next hourly tick tries again.
+            Err(e) => log::info!("update check failed: {e}"),
+        }
     }
 
     fn shutdown(&mut self) {
@@ -221,6 +324,20 @@ impl App {
                 window::set_timer(self.hwnd, TIMER_RESCAN, RESCAN_DELAY_MS);
                 Outcome::Handled(0)
             }
+            WM_TIMER if wparam == TIMER_UPDATE_FIRST => {
+                window::kill_timer(self.hwnd, TIMER_UPDATE_FIRST);
+                window::set_timer(self.hwnd, TIMER_UPDATE, UPDATE_TICK_MS);
+                self.maybe_check_update();
+                Outcome::Handled(0)
+            }
+            WM_TIMER if wparam == TIMER_UPDATE => {
+                self.maybe_check_update();
+                Outcome::Handled(0)
+            }
+            WM_UPDATE_RESULT => {
+                self.on_update_result();
+                Outcome::Handled(0)
+            }
             WM_POWERBROADCAST if wparam == PBT_APMRESUMEAUTOMATIC as usize => {
                 // Handles opened before sleeping may be stale; look again.
                 window::set_timer(self.hwnd, TIMER_RESCAN, RESUME_DELAY_MS);
@@ -238,6 +355,12 @@ impl App {
             }
             m if m != 0 && m == self.taskbar_created => {
                 self.readd_icons();
+                Outcome::Handled(0)
+            }
+            m if m != 0 && m == self.quit_requested => {
+                log::info!("quit requested by the configuration window (update)");
+                // SAFETY: posts WM_QUIT; cleanup happens after the message loop.
+                unsafe { PostQuitMessage(0) };
                 Outcome::Handled(0)
             }
             m if m != 0 && m == self.refresh_requested => {
@@ -292,6 +415,7 @@ impl App {
     fn on_command(&mut self, id: u32) {
         match id {
             CMD_OPEN_CONFIG => self.open_config(),
+            CMD_UPDATE => self.open_config_with(&["--update"]),
             CMD_AUTOSTART => self.toggle_autostart(),
             CMD_QUIT => {
                 log::info!("quit from the tray menu");
@@ -513,15 +637,21 @@ impl App {
 
     fn menu_items(&self) -> Vec<Item> {
         let s = self.strings;
-        let mut items = vec![
-            Item::Action {
-                id: CMD_OPEN_CONFIG,
-                label: s.open_config.to_owned(),
+        let mut items = vec![Item::Action {
+            id: CMD_OPEN_CONFIG,
+            label: s.open_config.to_owned(),
+            checked: false,
+            default: true,
+        }];
+        if let Some(version) = self.update.newer() {
+            items.push(Item::Action {
+                id: CMD_UPDATE,
+                label: s.update_install.replace("{version}", &version.to_string()),
                 checked: false,
-                default: true,
-            },
-            Item::Separator,
-        ];
+                default: false,
+            });
+        }
+        items.push(Item::Separator);
         let before = items.len();
         items.extend(
             self.registry
@@ -574,6 +704,10 @@ impl App {
     }
 
     fn open_config(&self) {
+        self.open_config_with(&[]);
+    }
+
+    fn open_config_with(&self, args: &[&str]) {
         let Some(path) = self
             .exe
             .as_deref()
@@ -591,6 +725,7 @@ impl App {
         if self.demo {
             command.arg("--demo");
         }
+        command.args(args);
         if let Err(e) = command.spawn() {
             log::warn!("cannot start {}: {e}", path.display());
         }
@@ -607,6 +742,16 @@ impl App {
             tray::notify(self.hwnd, uid, title, text);
         }
     }
+}
+
+/// `%LOCALAPPDATA%\Feder\update.toml`, shared with the configuration window.
+pub fn update_state_file() -> Option<PathBuf> {
+    paths::data_dir().map(|d| d.join("update.toml"))
+}
+
+/// `%LOCALAPPDATA%\Feder\updates`: downloads of the configuration window.
+fn update_download_dir() -> Option<PathBuf> {
+    paths::data_dir().map(|d| d.join("updates"))
 }
 
 fn image_of(battery: Battery, threshold: u8) -> BatteryIcon {

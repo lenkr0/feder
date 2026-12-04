@@ -8,13 +8,16 @@
 pub mod autostart;
 pub mod bt;
 pub mod coordination;
+pub mod crypto;
 pub mod dialog;
 pub mod hid;
+pub mod http;
 pub mod keys;
 pub mod paths;
 pub mod process;
 pub mod registry;
 pub mod single_instance;
+pub mod update;
 pub mod watch;
 mod wide;
 pub mod window;

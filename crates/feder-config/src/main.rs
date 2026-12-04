@@ -19,6 +19,7 @@ mod controller;
 mod demo;
 mod keymap;
 mod prefs;
+mod updates;
 mod view;
 mod worker;
 
@@ -40,7 +41,19 @@ fn main() -> Result<(), slint::PlatformError> {
     let instance = if demo {
         None
     } else {
-        let Some(instance) = SingleInstance::acquire(CONFIG_MUTEX) else {
+        // After an update the old window may still be closing.
+        let updated = std::env::args().any(|a| a == "--updated");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let instance = loop {
+            match SingleInstance::acquire(CONFIG_MUTEX) {
+                Some(instance) => break Some(instance),
+                None if updated && std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                None => break None,
+            }
+        };
+        let Some(instance) = instance else {
             log::info!("the configuration window is already open");
             return Ok(());
         };
@@ -59,6 +72,8 @@ fn main() -> Result<(), slint::PlatformError> {
     select_backend()?;
     let app = AppWindow::new()?;
     prefs::start(&app, scheme);
+    let args: Vec<String> = std::env::args().collect();
+    updates::start(&app, demo, &args);
     app.set_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
     install_window_controls(&app);
 
