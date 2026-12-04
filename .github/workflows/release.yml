@@ -23,11 +23,17 @@ jobs:
         run: cargo test --workspace
 
       - name: Build release
-        run: cargo build --release -p feder-tray -p feder-config -p feder-probe
+        run: cargo build --release -p feder-tray -p feder-config -p feder-probe -p feder-setup
 
       - name: Package
         shell: pwsh
         run: ./scripts/package.ps1 -Version "${{ github.ref_name }}"
+
+      - name: Test the setup
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          ./scripts/installer-test.ps1 -Setup "dist/Feder-Setup-$version.exe"
 
       # update.txt (version, sizes, SHA-256 of the exes) and update.sig
       # (ECDSA P-256): Feder installs only updates signed with this key.
@@ -47,6 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          # The updater loads the exes one by one; the ZIP is for manual downloads.
+          # Feder-Setup-<version>.exe installs; the updater loads the other exes
+          # one by one; the ZIP is the portable version.
           $files = @((Get-ChildItem dist/*.zip).FullName, 'dist/SHA256SUMS.txt', 'dist/update.txt', 'dist/update.sig') + (Get-ChildItem dist/*.exe).FullName
           gh release create $tag @files --title "Feder $tag" --notes-file dist/release-notes.md

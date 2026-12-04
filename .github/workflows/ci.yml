@@ -32,3 +32,13 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+      # Debug build is enough to check installing, the Start menu entry,
+      # "Installed apps" and uninstalling.
+      - name: Setup install test
+        shell: pwsh
+        run: |
+          cargo build -p feder-tray -p feder-config -p feder-probe -p feder-setup
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          ./scripts/pack-setup.ps1 -BuildDir target/debug -Out "$env:RUNNER_TEMP/Feder-Setup-test.exe"
+          ./scripts/installer-test.ps1 -Setup "$env:RUNNER_TEMP/Feder-Setup-test.exe"

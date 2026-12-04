@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
-    Packages a Feder release: ZIP with all executables and documents,
-    SHA256 checksums and release notes taken from CHANGELOG.md.
+    Packages a Feder release: Feder-Setup-<version>.exe, a ZIP with all
+    executables and documents, SHA256 checksums and release notes taken
+    from CHANGELOG.md.
 
 .DESCRIPTION
-    Expects a finished release build (cargo build --release). Honours
+    Expects a finished release build (cargo build --release, including
+    feder-setup). Honours
     CARGO_TARGET_DIR. Writes everything to .\dist.
 
 .EXAMPLE
@@ -29,7 +31,7 @@ if ($Matches[1] -ne $Version) { throw "Version $Version does not match Cargo.tom
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $release = Join-Path $target 'release'
 $exes = 'feder-tray.exe', 'feder-config.exe', 'feder-probe.exe'
-foreach ($exe in $exes) {
+foreach ($exe in $exes + 'feder-setup.exe') {
     if (-not (Test-Path (Join-Path $release $exe))) { throw "$exe not found in $release - run cargo build --release first" }
 }
 
@@ -46,9 +48,13 @@ foreach ($doc in 'LICENSE', 'README.md', 'README.de.md', 'CHANGELOG.md', 'THIRD_
 $zip = Join-Path $dist "$name.zip"
 Compress-Archive -Path $stage -DestinationPath $zip
 
-# Checksums for the ZIP and for each executable inside it.
+# The setup: installs for the current user, Start menu, Installed apps.
+$setup = Join-Path $dist "Feder-Setup-$Version.exe"
+& (Join-Path $PSScriptRoot 'pack-setup.ps1') -BuildDir $release -Out $setup
+
+# Checksums for the setup, the ZIP and each executable inside it.
 $sums = @()
-foreach ($file in @($zip) + ($exes | ForEach-Object { Join-Path $stage $_ })) {
+foreach ($file in @($setup, $zip) + ($exes | ForEach-Object { Join-Path $stage $_ })) {
     $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
     $sums += "$hash  $(Split-Path -Leaf $file)"
 }
