@@ -1063,6 +1063,7 @@ dependencies = [
  "feder-core",
  "log",
  "serde",
+ "serde_json",
  "toml",
 ]
 

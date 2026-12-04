@@ -7,7 +7,7 @@ import { ComboBox, Palette, ScrollView } from "std-widgets.slint";
 
 export enum DeviceKind { mouse, keyboard, headset }
 
-export enum CardKind { dpi, polling, lighting, rgb, buttons, keymap, profiles, backlight, fnlock, noise, equalizer, gestures }
+export enum CardKind { dpi, polling, lighting, rgb, buttons, keymap, layout, profiles, backlight, fnlock, noise, equalizer, gestures }
 
 export struct DeviceItem {
     name: string,
@@ -1571,6 +1571,32 @@ component FButton inherits Rectangle {
 }
 
 // Shows a write plan and asks before anything is written.
+// VIA definition card: `card.selected` 0 = no layout, 1 = Feder's own,
+// 2 = imported.
+component LayoutContent inherits HorizontalLayout {
+    in property <Card> card;
+    in property <bool> busy;
+    callback import();
+    callback remove();
+    alignment: start;
+    spacing: 8px;
+    FButton {
+        text: "VIA-Definition importieren …";
+        primary: root.card.selected == 0;
+        enabled: !root.busy;
+        clicked => {
+            root.import();
+        }
+    }
+    if root.card.selected == 2: FButton {
+        text: "Entfernen";
+        enabled: !root.busy;
+        clicked => {
+            root.remove();
+        }
+    }
+}
+
 component ConfirmDialog inherits Rectangle {
     in property <PlanView> plan;
     in property <bool> busy;
@@ -1828,6 +1854,9 @@ export component AppWindow inherits Window {
     callback keymap-kind-changed(int);
     callback keymap-choice-changed(int);
     callback keymap-key-recorded(string, bool, bool, bool, bool);
+    // VIA definition card.
+    callback layout-import();
+    callback layout-remove();
     // Per lighting zone: effect index, colour, brightness in percent.
     in-out property <[int]> edit-light-effect;
     in-out property <[color]> edit-light-color;
@@ -2162,6 +2191,20 @@ export component AppWindow inherits Window {
                                 }
                                 key-recorded(t, c, s, a, m) => {
                                     root.keymap-key-recorded(t, c, s, a, m);
+                                }
+                            }
+                        }
+                        if card.kind == CardKind.layout: CardFrame {
+                            title: card.title;
+                            subtitle: card.subtitle;
+                            LayoutContent {
+                                card: card;
+                                busy: root.busy;
+                                import => {
+                                    root.layout-import();
+                                }
+                                remove => {
+                                    root.layout-remove();
                                 }
                             }
                         }

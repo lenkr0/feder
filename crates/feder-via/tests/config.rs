@@ -4,9 +4,8 @@
 use feder_core::capture::{Capture, Event, Op, Replay};
 use feder_core::transport::HidTransport;
 use feder_core::write::{ConfigDevice, DeviceSettings, RgbLight, Storage, WriteConsent, WritePlan};
-use feder_core::{Capability, DeviceId, Error};
-use feder_via::config::ViaConfig;
-use feder_via::layout;
+use feder_core::{Capability, DeviceId, Error, LayoutInfo, LayoutSource};
+use feder_via::config::{KeyboardDef, ViaConfig, ViaMissing};
 use feder_via::protocol::{CUSTOM_GET, KEYMAP_GET_BUFFER, LAYER_COUNT, PROTOCOL_VERSION};
 
 /// Index of Fn+Q (layer 1, row 2, column 1) in the 6x18 keymap.
@@ -103,8 +102,8 @@ fn device(capture: &Capture, events: Vec<Event>) -> ViaConfig {
     script.events.extend(events);
     let transport: Box<dyn HidTransport> = Box::new(Replay::new(&script).unwrap());
     let def = feder_core::db::by_id("mchose-gx87").unwrap();
-    let layout = layout::builtin(def.id, 6, 18).unwrap();
-    ViaConfig::open(DeviceId::new("via:test"), def, layout, transport).unwrap()
+    let keyboard = KeyboardDef::builtin(def, 0xFFFE, 0x006F).unwrap();
+    ViaConfig::open(DeviceId::new("via:test"), keyboard, transport).unwrap()
 }
 
 fn settings(keymap: Vec<u16>) -> DeviceSettings {
@@ -282,4 +281,49 @@ fn nothing_is_sent_without_changes_or_consent() {
         device.execute(&plan, &WriteConsent::confirmed_by_user(&other)),
         Err(Error::Refused(_))
     ));
+}
+
+#[test]
+fn a_keyboard_without_layout_is_listed_for_import() {
+    let hid = feder_core::transport::HidInfo {
+        vid: 0xFEED,
+        pid: 0x0001,
+        version: 1,
+        interface: Some(1),
+        product: Some("Test Board".into()),
+        collections: Vec::new(),
+    };
+    let mut d = ViaMissing::new("key", &hid, None);
+    assert_eq!(d.info().name, "Test Board");
+    assert_eq!(
+        d.layout(),
+        Some(LayoutInfo {
+            vid: 0xFEED,
+            pid: 0x0001,
+            source: LayoutSource::Missing,
+            builtin: false,
+        })
+    );
+    assert!(d.capabilities().is_empty());
+    assert_eq!(d.read_settings().unwrap(), DeviceSettings::default());
+    assert!(d.plan(&DeviceSettings::default()).is_err());
+}
+
+#[test]
+fn an_imported_definition_keeps_the_database_entry() {
+    let text = r#"{"name": "GX87 from the maker", "vendorId": "0xFFFE", "productId": "0x006F",
+        "matrix": {"rows": 6, "cols": 18}, "layouts": {"keymap": [["0,0", "0,1"]]}}"#;
+    let definition = feder_via::import::parse(text).unwrap();
+    let keyboard = KeyboardDef::imported(definition, feder_core::db::by_id("mchose-gx87"));
+    assert_eq!(keyboard.name, "MCHOSE GX87");
+    assert_eq!(keyboard.db_id, Some("mchose-gx87"));
+    assert_eq!(keyboard.layout.keys.len(), 2);
+    assert_eq!(keyboard.info.source, LayoutSource::Imported);
+    assert!(keyboard.info.builtin);
+
+    let unknown = feder_via::import::parse(&text.replace("0x006F", "0x1234")).unwrap();
+    let keyboard = KeyboardDef::imported(unknown, None);
+    assert_eq!(keyboard.name, "GX87 from the maker");
+    assert_eq!(keyboard.db_id, None);
+    assert!(!keyboard.info.builtin);
 }

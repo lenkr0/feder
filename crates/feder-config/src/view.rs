@@ -301,11 +301,7 @@ pub fn changes(
                 .keymap
                 .get(cap.index(0, row, col))
                 .map_or_else(String::new, |&c| cap.label(c, false));
-            let layer = cap
-                .layers
-                .get(layer)
-                .cloned()
-                .unwrap_or_else(|| format!("Ebene {layer}"));
+            let layer = cap.layer_name(layer);
             lines.push(format!(
                 "{layer} · Taste „{base}“: {} → {}",
                 cap.label(b, false),

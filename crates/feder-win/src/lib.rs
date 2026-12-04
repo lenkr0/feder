@@ -8,6 +8,7 @@
 pub mod autostart;
 pub mod bt;
 pub mod coordination;
+pub mod dialog;
 pub mod hid;
 pub mod keys;
 pub mod paths;

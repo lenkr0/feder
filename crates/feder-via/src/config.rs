@@ -1,14 +1,18 @@
 //! VIA keyboards in the configuration window: reading and changing the
 //! keymap and the RGB matrix lighting.
 
+use std::path::Path;
+
 use feder_core::db::DeviceDef;
 use feder_core::guard::{Policy, WriteGate, hex};
-use feder_core::transport::{HidProvider, HidTransport, OpenMode};
+use feder_core::transport::{HidInfo, HidProvider, HidTransport, OpenMode};
 use feder_core::write::{
-    Backup, ConfigDevice, DeviceSettings, RgbLight, Storage, WriteConsent, WritePlan, WriteStep,
+    Backup, ConfigDevice, DeviceSettings, LayoutInfo, LayoutSource, RgbLight, Storage,
+    WriteConsent, WritePlan, WriteStep,
 };
 use feder_core::{Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result};
 
+use crate::import::{self, Definition};
 use crate::keycode::{self, Keycode};
 use crate::layout::{self, Layout};
 use crate::protocol::{
@@ -19,6 +23,9 @@ use crate::{Via, ViaError, ViaPolicy, ViaWritePolicy, is_via, is_via_collection}
 
 type Session = Via<WriteGate<Box<dyn HidTransport>>>;
 
+/// Longest short name (the tray tooltip is limited).
+const MAX_SHORT_NAME: usize = 24;
+
 fn err(e: ViaError) -> Error {
     match e {
         ViaError::Transport(e) => e,
@@ -26,37 +33,210 @@ fn err(e: ViaError) -> Error {
     }
 }
 
-/// Opens every VIA keyboard that has a database entry and a layout.
-pub fn find(provider: &dyn HidProvider) -> Vec<Box<dyn ConfigDevice>> {
+/// Name, matrix and layout of a keyboard: from the device database and
+/// Feder's layout file, or from an imported VIA definition.
+#[derive(Clone, Debug)]
+pub struct KeyboardDef {
+    pub name: String,
+    pub short_name: String,
+    pub db_id: Option<&'static str>,
+    pub rows: u8,
+    pub cols: u8,
+    pub layout: Layout,
+    pub info: LayoutInfo,
+}
+
+/// `true` if Feder ships a layout for this database entry.
+fn has_builtin(def: Option<&'static DeviceDef>) -> bool {
+    def.is_some_and(|d| {
+        d.via
+            .is_some_and(|p| layout::builtin(d.id, p.rows, p.cols).is_some())
+    })
+}
+
+impl KeyboardDef {
+    /// Feder's own definition of a database entry.
+    pub fn builtin(def: &'static DeviceDef, vid: u16, pid: u16) -> Option<Self> {
+        let params = def.via?;
+        Some(KeyboardDef {
+            name: def.name.to_owned(),
+            short_name: def.short_name.to_owned(),
+            db_id: Some(def.id),
+            rows: params.rows,
+            cols: params.cols,
+            layout: layout::builtin(def.id, params.rows, params.cols)?,
+            info: LayoutInfo {
+                vid,
+                pid,
+                source: LayoutSource::Builtin,
+                builtin: true,
+            },
+        })
+    }
+
+    /// An imported VIA definition. A keyboard the database knows keeps its
+    /// name and database ID (and so its backups).
+    pub fn imported(d: Definition, def: Option<&'static DeviceDef>) -> Self {
+        let short: String = d.name.chars().take(MAX_SHORT_NAME).collect();
+        KeyboardDef {
+            name: def.map_or_else(|| d.name.clone(), |x| x.name.to_owned()),
+            short_name: def.map_or(short, |x| x.short_name.to_owned()),
+            db_id: def.map(|x| x.id),
+            rows: d.rows,
+            cols: d.cols,
+            layout: d.layout,
+            info: LayoutInfo {
+                vid: d.vid,
+                pid: d.pid,
+                source: LayoutSource::Imported,
+                builtin: has_builtin(def),
+            },
+        }
+    }
+}
+
+/// Reads an imported definition file.
+pub fn read_definition(path: &Path) -> std::result::Result<Definition, String> {
+    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if len > import::MAX_FILE_LEN {
+        return Err(format!(
+            "the file is larger than {} MB",
+            import::MAX_FILE_LEN >> 20
+        ));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    import::parse(&text)
+}
+
+/// The imported definition of `info` in `dir`, if there is a valid one.
+fn imported(dir: Option<&Path>, info: &HidInfo) -> Option<Definition> {
+    let path = dir?.join(import::file_name(info.vid, info.pid));
+    if !path.is_file() {
+        return None;
+    }
+    match read_definition(&path) {
+        Ok(d) if (d.vid, d.pid) == (info.vid, info.pid) => Some(d),
+        Ok(d) => {
+            log::warn!(
+                "{} names {:04X}:{:04X}, not this keyboard",
+                path.display(),
+                d.vid,
+                d.pid
+            );
+            None
+        }
+        Err(e) => {
+            log::warn!("{}: {e}", path.display());
+            None
+        }
+    }
+}
+
+/// Opens every VIA keyboard. Its layout comes from an imported definition
+/// in `imported_dir`, else from Feder's own layout files; keyboards without
+/// either are listed so the user can import one.
+pub fn find(provider: &dyn HidProvider, imported_dir: Option<&Path>) -> Vec<Box<dyn ConfigDevice>> {
     let Ok(candidates) = provider.list() else {
         return Vec::new();
     };
     let mut devices: Vec<Box<dyn ConfigDevice>> = Vec::new();
     for c in candidates.into_iter().filter(|c| is_via(&c.info)) {
-        let Some(def) = crate::device_def(&c.info) else {
-            continue;
+        let def = crate::device_def(&c.info);
+        let keyboard = match imported(imported_dir, &c.info) {
+            Some(d) => Some(KeyboardDef::imported(d, def)),
+            None => def.and_then(|d| KeyboardDef::builtin(d, c.info.vid, c.info.pid)),
         };
-        let Some(params) = def.via else {
-            continue;
-        };
-        let Some(layout) = layout::builtin(def.id, params.rows, params.cols) else {
-            log::warn!("no layout for {}", def.name);
+        let Some(keyboard) = keyboard else {
+            devices.push(Box::new(ViaMissing::new(&c.key, &c.info, def)));
             continue;
         };
         let transport = match provider.open(&c.key, OpenMode::ReadWrite, &is_via_collection) {
             Ok(t) => t,
             Err(e) => {
-                log::warn!("cannot open {}: {e}", def.name);
+                log::warn!("cannot open {}: {e}", keyboard.name);
                 continue;
             }
         };
         let id = DeviceId::new(format!("via:{}", c.key));
-        match ViaConfig::open(id, def, layout, transport) {
+        let name = keyboard.name.clone();
+        match ViaConfig::open(id, keyboard, transport) {
             Ok(device) => devices.push(Box::new(device)),
-            Err(e) => log::warn!("{}: {e}", def.name),
+            Err(e) => log::warn!("{name}: {e}"),
         }
     }
     devices
+}
+
+/// A VIA keyboard without a layout: listed so the user can import its VIA
+/// definition. It is never opened.
+#[derive(Debug)]
+pub struct ViaMissing {
+    info: DeviceInfo,
+    layout: LayoutInfo,
+}
+
+impl ViaMissing {
+    pub fn new(key: &str, hid: &HidInfo, def: Option<&'static DeviceDef>) -> Self {
+        let name = def
+            .map(|d| d.name.to_owned())
+            .or_else(|| hid.product.clone().filter(|p| !p.trim().is_empty()))
+            .unwrap_or_else(|| format!("VIA keyboard {:04X}:{:04X}", hid.vid, hid.pid));
+        ViaMissing {
+            info: DeviceInfo {
+                id: DeviceId::new(format!("via:{key}")),
+                short_name: name.chars().take(MAX_SHORT_NAME).collect(),
+                name,
+                kind: DeviceKind::Keyboard,
+                family: Family::Via,
+                connection: Connection::Usb,
+                db_id: def.map(|d| d.id),
+            },
+            layout: LayoutInfo {
+                vid: hid.vid,
+                pid: hid.pid,
+                source: LayoutSource::Missing,
+                builtin: false,
+            },
+        }
+    }
+}
+
+fn no_layout() -> Error {
+    Error::Refused("the keyboard has no layout yet".into())
+}
+
+impl ConfigDevice for ViaMissing {
+    fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+
+    fn capabilities(&self) -> &[Capability] {
+        &[]
+    }
+
+    fn layout(&self) -> Option<LayoutInfo> {
+        Some(self.layout)
+    }
+
+    fn read_settings(&mut self) -> Result<DeviceSettings> {
+        Ok(DeviceSettings::default())
+    }
+
+    fn backup(&mut self) -> Result<Backup> {
+        Err(no_layout())
+    }
+
+    fn plan(&mut self, _wanted: &DeviceSettings) -> Result<WritePlan> {
+        Err(no_layout())
+    }
+
+    fn plan_restore(&mut self, _backup: &Backup) -> Result<WritePlan> {
+        Err(no_layout())
+    }
+
+    fn execute(&mut self, _plan: &WritePlan, _consent: &WriteConsent) -> Result<DeviceSettings> {
+        Err(no_layout())
+    }
 }
 
 /// A VIA keyboard opened by the configuration window.
@@ -65,6 +245,7 @@ pub struct ViaConfig {
     info: DeviceInfo,
     session: Session,
     capabilities: Vec<Capability>,
+    layout: LayoutInfo,
     version: u16,
     writable: bool,
     rows: u8,
@@ -77,11 +258,9 @@ impl ViaConfig {
     /// transport for writes if Feder has tested this protocol version.
     pub fn open(
         id: DeviceId,
-        def: &'static DeviceDef,
-        layout: Layout,
+        keyboard: KeyboardDef,
         transport: Box<dyn HidTransport>,
     ) -> Result<Self> {
-        let params = def.via.ok_or(Error::Unsupported)?;
         let mut probe = Via::new(WriteGate::new(transport, Box::new(ViaPolicy)));
         let version = probe.protocol_version().map_err(err)?;
         let layers = probe.layer_count().map_err(err)?;
@@ -92,7 +271,7 @@ impl ViaConfig {
             Some(p) => Box::new(p),
             None => Box::new(ViaPolicy),
         };
-        let mut capabilities = Vec::new();
+        let layout = keyboard.layout;
         let names = (0..layers)
             .map(|n| {
                 layout
@@ -102,38 +281,37 @@ impl ViaConfig {
                     .unwrap_or_else(|| format!("Layer {n}"))
             })
             .collect();
+        let mut capabilities = vec![Capability::Keymap {
+            rows: keyboard.rows,
+            cols: keyboard.cols,
+            layers: names,
+            keys: layout.keys,
+            keycodes: version,
+            custom: layout.custom.into_iter().collect(),
+        }];
+        if let Some(l) = layout.lighting {
+            capabilities.push(Capability::RgbMatrix {
+                effects: l.effects,
+                max_brightness: l.max_brightness,
+            });
+        }
         Ok(ViaConfig {
             info: DeviceInfo {
                 id,
-                name: def.name.to_owned(),
-                short_name: def.short_name.to_owned(),
+                name: keyboard.name,
+                short_name: keyboard.short_name,
                 kind: DeviceKind::Keyboard,
                 family: Family::Via,
                 connection: Connection::Usb,
-                db_id: Some(def.id),
+                db_id: keyboard.db_id,
             },
             session: Via::new(WriteGate::new(transport, policy)),
-            capabilities: {
-                capabilities.push(Capability::Keymap {
-                    rows: params.rows,
-                    cols: params.cols,
-                    layers: names,
-                    keys: layout.keys,
-                    keycodes: version,
-                    custom: layout.custom.into_iter().collect(),
-                });
-                if let Some(l) = layout.lighting {
-                    capabilities.push(Capability::RgbMatrix {
-                        effects: l.effects,
-                        max_brightness: l.max_brightness,
-                    });
-                }
-                capabilities
-            },
+            capabilities,
+            layout: keyboard.info,
             version,
             writable,
-            rows: params.rows,
-            cols: params.cols,
+            rows: keyboard.rows,
+            cols: keyboard.cols,
             layers,
         })
     }
@@ -303,6 +481,10 @@ impl ConfigDevice for ViaConfig {
         &self.info
     }
 
+    fn layout(&self) -> Option<LayoutInfo> {
+        Some(self.layout)
+    }
+
     fn capabilities(&self) -> &[Capability] {
         &self.capabilities
     }
@@ -330,7 +512,7 @@ impl ConfigDevice for ViaConfig {
     }
 
     fn plan_restore(&mut self, backup: &Backup) -> Result<WritePlan> {
-        if Some(backup.device.as_str()) != self.info.db_id {
+        if backup.device != self.info.db_id.unwrap_or(&self.info.name) {
             return Err(Error::InvalidData(format!(
                 "backup of {} does not fit {}",
                 backup.name, self.info.name

@@ -115,11 +115,16 @@ impl<'a> KeymapCap<'a> {
         )
     }
 
-    fn layer_name(&self, layer: u8) -> String {
-        self.layers
-            .get(usize::from(layer))
-            .cloned()
-            .unwrap_or_else(|| format!("Ebene {layer}"))
+    /// Display name of a layer. Definitions without names get "Layer n"
+    /// from the device code, shown as "Ebene n".
+    pub fn layer_name(&self, layer: usize) -> String {
+        match self.layers.get(layer) {
+            Some(name) => match name.strip_prefix("Layer ") {
+                Some(n) if n.parse::<u8>().is_ok() => format!("Ebene {n}"),
+                _ => name.clone(),
+            },
+            None => format!("Ebene {layer}"),
+        }
     }
 
     fn custom_name(&self, n: u8) -> Option<&str> {
@@ -144,7 +149,7 @@ impl<'a> KeymapCap<'a> {
             Keycode::Mods { mods, key } => format!("{}{}", prefix(mods), key_name(key, true)),
             Keycode::Special(s) => special_name(s, short),
             Keycode::Layer { op, layer } => {
-                let name = self.layer_name(layer);
+                let name = self.layer_name(usize::from(layer));
                 match (op, short) {
                     (LayerOp::Momentary, true) => "Fn".into(),
                     (LayerOp::Momentary, false) => format!("Fn (hält „{name}“)"),
@@ -419,6 +424,9 @@ mod tests {
         assert!(c.locked(0x5221));
         assert!(!c.locked(0x0004));
         assert_eq!(c.index(1, 2, 1), 145);
+        assert_eq!(c.layer_name(1), "Windows + Fn");
+        let unnamed = ["Layer 0", "Layer 1"].map(String::from);
+        assert_eq!(cap(&unnamed, &[]).layer_name(1), "Ebene 1");
         assert_eq!(c.position(145), (1, 2, 1));
     }
 

@@ -6,7 +6,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use feder_core::button::{Action, ButtonAssign, ButtonInfo};
-use feder_core::{Capability, Connection, DeviceKind as CoreKind};
+use feder_core::{Capability, Connection, DeviceKind as CoreKind, LayoutSource};
 use feder_win::watch::HidWatcher;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode};
 
@@ -380,6 +380,46 @@ pub fn start(app: &AppWindow) -> (Sender<Command>, std::thread::JoinHandle<()>) 
     });
 
     let weak = app.as_weak();
+    app.on_layout_import(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let index = selected();
+        app.set_busy(true);
+        let weak = app.as_weak();
+        // The dialog blocks its thread; the window keeps drawing meanwhile.
+        let spawned = std::thread::Builder::new()
+            .name("file dialog".into())
+            .spawn(move || {
+                let path = feder_win::dialog::open_file(
+                    "VIA-Definition öffnen",
+                    &[
+                        ("VIA-Definition (*.json)", "*.json"),
+                        ("Alle Dateien", "*.*"),
+                    ],
+                );
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    match path {
+                        Some(path) => STATE.with(|s| {
+                            if let Some(tx) = &s.borrow().commands {
+                                let _ = tx.send(Command::ImportLayout { index, path });
+                            }
+                        }),
+                        None => app.set_busy(false),
+                    }
+                });
+            });
+        if spawned.is_err() {
+            app.set_busy(false);
+        }
+    });
+    let (w, t) = (app.as_weak(), tx.clone());
+    app.on_layout_remove(move || {
+        let Some(app) = w.upgrade() else { return };
+        app.set_busy(true);
+        let _ = t.send(Command::RemoveLayout { index: selected() });
+    });
+
+    let weak = app.as_weak();
     app.on_button_copy_normal(move |modifier| {
         let Some(app) = weak.upgrade() else { return };
         editor(|e| e.copy_normal(u8::try_from(modifier).unwrap_or(0)));
@@ -465,7 +505,8 @@ fn show_keymap(app: &AppWindow) {
         app.set_keymap_keys(model(items));
         app.set_keymap_width(width);
         app.set_keymap_height(height);
-        let names: Vec<&str> = cap.layers.iter().map(String::as_str).collect();
+        let names: Vec<String> = (0..cap.layers.len()).map(|l| cap.layer_name(l)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         app.set_keymap_layers(texts(&names));
         app.set_keymap_layer(e.layer as i32);
         app.set_keymap_selected(e.selected.map_or(-1, |i| i as i32));
@@ -482,7 +523,7 @@ fn show_keymap(app: &AppWindow) {
         };
         let code = e.edits[i];
         let base = cap.label(code_at(&e.original, 0, key.row, key.col), false);
-        let layer = cap.layers.get(e.layer).map_or("", String::as_str);
+        let layer = cap.layer_name(e.layer);
         app.set_keymap_title(format!("Taste „{base}“ · {layer}").into());
         app.set_keymap_current(cap.label(code, false).into());
         app.set_keymap_locked(cap.locked(e.original[i]));
@@ -631,6 +672,20 @@ fn on_event(app: &AppWindow, event: Event) {
             }
             show_message(app, &message, tone);
             feder_win::coordination::request_tray_refresh();
+        }
+        Event::LayoutChanged {
+            select,
+            message,
+            tone,
+        } => {
+            app.set_busy(false);
+            let index = select.and_then(|name| {
+                STATE.with(|s| s.borrow().devices.iter().position(|d| d.name == name))
+            });
+            if let Some(index) = index {
+                show_device(app, index);
+            }
+            show_message(app, &message, tone);
         }
         Event::Failed(message) => {
             app.set_busy(false);
@@ -938,6 +993,37 @@ fn rgb_palette(d: &DeviceView) -> Vec<Color> {
 }
 
 fn cards(d: &DeviceView) -> Vec<Card> {
+    let mut cards = capability_cards(d);
+    if let Some(layout) = d.layout {
+        let subtitle = match layout.source {
+            LayoutSource::Missing => {
+                "Feder kennt für diese Tastatur noch kein Layout. Lade die VIA-Definition (JSON-Datei) des Herstellers, dann zeigt Feder Tastenbelegung und Beleuchtung."
+            }
+            LayoutSource::Builtin => {
+                "Feder bringt ein eigenes Layout für diese Tastatur mit. Eine VIA-Definition (JSON-Datei) des Herstellers ersetzt es, z. B. wenn deine Tastatur anders aussieht."
+            }
+            LayoutSource::Imported if layout.builtin => {
+                "Das Layout kommt aus einer importierten VIA-Definition. „Entfernen“ stellt Feders eigenes Layout wieder her."
+            }
+            LayoutSource::Imported => "Das Layout kommt aus einer importierten VIA-Definition.",
+        };
+        cards.push(Card {
+            kind: CardKind::Layout,
+            title: "VIA-Definition".into(),
+            subtitle: subtitle.into(),
+            // 0 missing, 1 Feder's own, 2 imported.
+            selected: match layout.source {
+                LayoutSource::Missing => 0,
+                LayoutSource::Builtin => 1,
+                LayoutSource::Imported => 2,
+            },
+            ..Default::default()
+        });
+    }
+    cards
+}
+
+fn capability_cards(d: &DeviceView) -> Vec<Card> {
     d.capabilities
         .iter()
         .filter_map(|c| match c {

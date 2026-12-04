@@ -94,6 +94,28 @@ pub struct RgbLight {
     pub saturation: u8,
 }
 
+/// Where the layout of a keyboard comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayoutSource {
+    /// Feder has none yet: the keyboard needs a VIA definition file.
+    Missing,
+    /// Feder's own layout file.
+    Builtin,
+    /// A VIA definition file the user imported.
+    Imported,
+}
+
+/// The layout of a keyboard that takes VIA definition files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutInfo {
+    /// USB IDs a definition file must name.
+    pub vid: u16,
+    pub pid: u16,
+    pub source: LayoutSource,
+    /// Feder ships a layout of its own for this keyboard.
+    pub builtin: bool,
+}
+
 /// The settings Feder can change, as read from a device. `None` means the
 /// device does not have the setting (or it could not be read).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -493,6 +515,11 @@ pub trait ConfigDevice: Send + fmt::Debug {
     /// For a sleeping device: `true` once it answers again.
     fn woke_up(&mut self) -> bool {
         false
+    }
+    /// For keyboards that take a VIA definition file: where the layout
+    /// comes from.
+    fn layout(&self) -> Option<LayoutInfo> {
+        None
     }
     fn read_settings(&mut self) -> Result<DeviceSettings>;
     /// Everything needed to restore the current state exactly.

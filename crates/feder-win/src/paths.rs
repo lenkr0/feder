@@ -24,6 +24,11 @@ pub fn backup_dir() -> Option<PathBuf> {
     config_dir().map(|d| d.join("backups"))
 }
 
+/// `%APPDATA%\Feder\layouts`: VIA definition files the user imported.
+pub fn layout_dir() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("layouts"))
+}
+
 /// `%LOCALAPPDATA%\Feder\logs`.
 pub fn log_dir() -> Option<PathBuf> {
     data_dir().map(|d| d.join("logs"))

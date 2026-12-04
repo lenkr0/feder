@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use feder_core::write::{self, Backup, ConfigDevice, WriteConsent, WritePlan};
-use feder_core::{Battery, Capability, Connection, DeviceKind, DeviceSettings};
+use feder_core::{Battery, Capability, Connection, DeviceKind, DeviceSettings, LayoutInfo};
 use feder_win::hid::WinHidProvider;
 
 use crate::view;
@@ -30,6 +30,10 @@ pub enum Command {
     Cancel,
     /// Ask sleeping devices whether they answer again.
     CheckAwake,
+    /// Import the VIA definition file `path` for keyboard `index`.
+    ImportLayout { index: usize, path: PathBuf },
+    /// Remove the imported VIA definition of keyboard `index`.
+    RemoveLayout { index: usize },
     /// The window closed: end the thread.
     Quit,
 }
@@ -50,6 +54,8 @@ pub struct DeviceView {
     pub oldest_backup: Option<String>,
     /// Known but asleep or switched off: no settings until it wakes.
     pub asleep: bool,
+    /// Keyboards that take VIA definition files: where the layout comes from.
+    pub layout: Option<LayoutInfo>,
 }
 
 /// A plan, worded for the confirmation dialog.
@@ -90,6 +96,13 @@ pub enum Event {
     Failed(String),
     /// A sleeping device answers again: read the devices again.
     Woke,
+    /// A VIA definition was imported or removed; the devices were read
+    /// again (see [`Event::Devices`]). `select` names the keyboard.
+    LayoutChanged {
+        select: Option<String>,
+        message: String,
+        tone: Tone,
+    },
 }
 
 /// Starts the device thread. `notify` is called on that thread for every
@@ -105,6 +118,54 @@ pub fn start(notify: impl Fn(Event) + Send + 'static) -> (Sender<Command>, JoinH
 
 fn backup_dir() -> PathBuf {
     feder_win::paths::backup_dir().unwrap_or_else(|| PathBuf::from("backups"))
+}
+
+fn layout_dir() -> PathBuf {
+    feder_win::paths::layout_dir().unwrap_or_else(|| PathBuf::from("layouts"))
+}
+
+/// Opens all configurable devices.
+fn find_devices(provider: &WinHidProvider) -> Vec<Box<dyn ConfigDevice>> {
+    let mut devices = feder_razer::config::find(provider);
+    devices.extend(feder_hidpp::config::find(provider));
+    devices.extend(feder_via::config::find(provider, Some(&layout_dir())));
+    devices
+}
+
+/// Name of the keyboard with these USB IDs after a reload.
+fn keyboard_named(devices: &[Box<dyn ConfigDevice>], vid: u16, pid: u16) -> Option<String> {
+    devices
+        .iter()
+        .find(|d| d.layout().is_some_and(|l| (l.vid, l.pid) == (vid, pid)))
+        .map(|d| d.info().name.clone())
+}
+
+/// Copies a VIA definition into the layout folder after checking that it
+/// fits the keyboard. Returns the success message.
+fn import_layout(info: LayoutInfo, path: &Path) -> Result<String, String> {
+    let definition = feder_via::config::read_definition(path)
+        .map_err(|e| format!("Die Datei ist keine lesbare VIA-Definition ({e})."))?;
+    if (definition.vid, definition.pid) != (info.vid, info.pid) {
+        return Err(format!(
+            "Die Datei beschreibt „{}“ ({:04X}:{:04X}), diese Tastatur meldet sich als {:04X}:{:04X}.",
+            definition.name, definition.vid, definition.pid, info.vid, info.pid
+        ));
+    }
+    let dir = layout_dir();
+    let target = dir.join(feder_via::import::file_name(info.vid, info.pid));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::copy(path, &target))
+        .map_err(|e| format!("Die Definition ließ sich nicht speichern ({e})."))?;
+    log::info!(
+        "imported VIA definition {} as {}",
+        path.display(),
+        target.display()
+    );
+    Ok(format!(
+        "VIA-Definition „{}“ übernommen ({} Tasten).",
+        definition.name,
+        definition.layout.keys.len()
+    ))
 }
 
 fn backup_key(device: &dyn ConfigDevice) -> String {
@@ -167,6 +228,7 @@ fn view_of(dir: &Path, device: &mut dyn ConfigDevice) -> DeviceView {
             .filter(|(path, _)| newest.as_ref().is_some_and(|(p, _)| p != path))
             .map(|(_, b)| b.created),
         asleep: device.asleep(),
+        layout: device.layout(),
     }
 }
 
@@ -185,9 +247,7 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 // Close the old handles first, then open the devices again.
                 devices.clear();
                 log::info!("old devices closed");
-                devices = feder_razer::config::find(&provider);
-                devices.extend(feder_hidpp::config::find(&provider));
-                devices.extend(feder_via::config::find(&provider));
+                devices = find_devices(&provider);
                 log::info!("{} configurable devices", devices.len());
                 let views = devices
                     .iter_mut()
@@ -258,6 +318,66 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                     log::info!("a sleeping device answers again");
                     notify(Event::Woke);
                 }
+            }
+            Command::ImportLayout { index, path } => {
+                pending = None;
+                let Some(info) = devices.get(index).and_then(|d| d.layout()) else {
+                    notify(Event::Failed(
+                        "Dieses Gerät nimmt keine VIA-Definition.".into(),
+                    ));
+                    continue;
+                };
+                match import_layout(info, &path) {
+                    Err(message) => notify(Event::Failed(message)),
+                    Ok(message) => {
+                        // Close the keyboard, then open it with the new layout.
+                        devices.clear();
+                        devices = find_devices(&provider);
+                        let select = keyboard_named(&devices, info.vid, info.pid);
+                        let views = devices
+                            .iter_mut()
+                            .map(|d| view_of(&dir, d.as_mut()))
+                            .collect();
+                        notify(Event::Devices(views));
+                        notify(Event::LayoutChanged {
+                            select,
+                            message,
+                            tone: Tone::Success,
+                        });
+                    }
+                }
+            }
+            Command::RemoveLayout { index } => {
+                pending = None;
+                let Some(info) = devices.get(index).and_then(|d| d.layout()) else {
+                    continue;
+                };
+                let file = layout_dir().join(feder_via::import::file_name(info.vid, info.pid));
+                if let Err(e) = std::fs::remove_file(&file) {
+                    notify(Event::Failed(format!(
+                        "Die importierte Definition ließ sich nicht entfernen ({e})."
+                    )));
+                    continue;
+                }
+                log::info!("removed imported VIA definition {}", file.display());
+                devices.clear();
+                devices = find_devices(&provider);
+                let select = keyboard_named(&devices, info.vid, info.pid);
+                let views = devices
+                    .iter_mut()
+                    .map(|d| view_of(&dir, d.as_mut()))
+                    .collect();
+                notify(Event::Devices(views));
+                let message = if info.builtin {
+                    "Importierte VIA-Definition entfernt; Feder nutzt wieder sein eigenes Layout."
+                } else {
+                    "Importierte VIA-Definition entfernt."
+                };
+                notify(Event::LayoutChanged {
+                    select,
+                    message: message.into(),
+                    tone: Tone::Info,
+                });
             }
             Command::Quit => {
                 log::info!("device thread ends");
