@@ -1,7 +1,6 @@
 //! UI texts in German and English.
 
 use feder_core::Language;
-use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 
 #[derive(Debug)]
 pub struct Strings {
@@ -75,19 +74,8 @@ pub static EN: Strings = Strings {
     update_body: "Feder {version} is out. Install it from the tray menu or in the settings.",
 };
 
-/// Picks the texts for the configured language.
+/// Picks the texts for the configured language (English unless German was
+/// chosen; "auto" from Feder 0.1 counts as English).
 pub fn for_language(language: Language) -> &'static Strings {
-    match language {
-        Language::De => &DE,
-        Language::En => &EN,
-        Language::Auto if system_is_german() => &DE,
-        Language::Auto => &EN,
-    }
-}
-
-fn system_is_german() -> bool {
-    const LANG_GERMAN: u16 = 0x07;
-    // SAFETY: no arguments, no side effects.
-    let lang = unsafe { GetUserDefaultUILanguage() };
-    lang & 0x3FF == LANG_GERMAN
+    if language.is_german() { &DE } else { &EN }
 }

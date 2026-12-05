@@ -365,7 +365,10 @@ impl App {
             }
             m if m != 0 && m == self.refresh_requested => {
                 log::info!("refresh requested by the configuration window");
+                // The window may have changed the language.
+                self.reload_settings();
                 self.on_rescan();
+                self.sync_icons();
                 Outcome::Handled(0)
             }
             _ => Outcome::Default,
@@ -603,6 +606,17 @@ impl App {
                     });
                 }
             }
+        }
+    }
+
+    /// Reads the settings file again (language, warning level, hidden devices).
+    fn reload_settings(&mut self) {
+        if self.demo {
+            return;
+        }
+        if let Some(path) = paths::settings_file() {
+            self.settings = Settings::load(&path);
+            self.strings = strings::for_language(self.settings.language);
         }
     }
 
