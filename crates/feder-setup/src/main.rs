@@ -11,6 +11,9 @@
 //!   or the existing installation)
 //! - `--no-autostart`, `--desktop`, `--no-start`: options of the install page
 //! - `--delete-data`: when removing, also delete settings, backups and logs
+//! - `--update --dir=<folder> [--from=<version>]`: started by Feder's own
+//!   updater; updates the Feder in that folder right away (an installed copy
+//!   fully, a portable copy only its files) and starts it again
 //! - `--theme=light|dark`: colour scheme (screenshots)
 //! - `--pack <folder> <target.exe>`: build a setup file (release workflow)
 
@@ -51,6 +54,8 @@ struct Args {
     desktop: bool,
     no_start: bool,
     delete_data: bool,
+    update: bool,
+    from: Option<String>,
     theme: Option<i32>,
     pack: Option<(PathBuf, PathBuf)>,
 }
@@ -67,6 +72,7 @@ impl Args {
                 "--desktop" => parsed.desktop = true,
                 "--no-start" => parsed.no_start = true,
                 "--delete-data" => parsed.delete_data = true,
+                "--update" => parsed.update = true,
                 "--pack" if i + 2 < args.len() => {
                     parsed.pack = Some((PathBuf::from(&args[i + 1]), PathBuf::from(&args[i + 2])));
                     i += 2;
@@ -74,6 +80,8 @@ impl Args {
                 _ => {
                     if let Some(dir) = arg.strip_prefix("--dir=") {
                         parsed.dir = Some(PathBuf::from(dir.trim_matches('"')));
+                    } else if let Some(from) = arg.strip_prefix("--from=") {
+                        parsed.from = Some(from.to_owned());
                     } else if let Some(theme) = arg.strip_prefix("--theme=") {
                         parsed.theme = match theme {
                             "light" => Some(1),
@@ -87,6 +95,27 @@ impl Args {
         }
         parsed
     }
+}
+
+/// An update started by Feder's own updater.
+#[derive(Clone, Copy, Debug)]
+struct Updating {
+    /// The folder is a portable copy: replace the files, register nothing.
+    portable: bool,
+}
+
+/// `--update`: the folder must hold a Feder already.
+fn updating(args: &Args) -> Result<Option<Updating>, String> {
+    if !args.update {
+        return Ok(None);
+    }
+    let dir = args.dir.as_deref().ok_or("--update needs --dir=<folder>")?;
+    if !dir.join(install::TRAY).is_file() && !dir.join(install::CONFIG).is_file() {
+        return Err(format!("In {} liegt kein Feder.", dir.display()));
+    }
+    Ok(Some(Updating {
+        portable: !feder_win::install::is_installed_dir(dir),
+    }))
 }
 
 /// What this run does.
@@ -166,8 +195,7 @@ fn main() {
     std::process::exit(code);
 }
 
-/// Folder and options for installing.
-/// An update keeps autostart and the desktop shortcut as they are; the
+/// Folder and options for installing. An update keeps autostart and the desktop shortcut as they are; the
 /// arguments can still switch them.
 fn install_options(args: &Args) -> Options {
     let existing = install::installed().map(|e| e.dir);
@@ -198,16 +226,52 @@ fn start_after_install(dir: &Path, tray: bool, window: bool) {
     }
 }
 
+/// Installs or updates; `tray_was_running` decides what starts again.
+fn run_install(
+    payload: &Payload,
+    stub: &[u8],
+    opts: &Options,
+    updating: Option<Updating>,
+    report: install::Report,
+) -> Result<(), String> {
+    if updating.is_some() {
+        install::wait_for_window_closed(report);
+    }
+    match updating {
+        Some(Updating { portable: true }) => install::update_portable(payload, &opts.dir, report),
+        _ => install::install(payload, stub, opts, VERSION, report),
+    }
+}
+
+/// After an update by Feder's own updater: the tray (if it ran) and the
+/// configuration window come back.
+fn start_after_update(dir: &Path, tray_was_running: bool) {
+    if tray_was_running && !coordination::tray_running() {
+        let _ = win::launch(&dir.join(install::TRAY), &[]);
+    }
+    let _ = win::launch(&dir.join(install::CONFIG), &["--updated"]);
+}
+
 fn silent(mode: Mode, args: &Args) -> i32 {
     let quiet: install::Report = &|_, _| {};
     let result = match mode {
         Mode::Install(payload, stub) => {
             let opts = install_options(args);
             let tray_was_running = coordination::tray_running();
-            let result = install::install(&payload, &stub, &opts, VERSION, quiet);
-            if result.is_ok() && !args.no_start {
-                start_after_install(&opts.dir, tray_was_running || opts.autostart, false);
-            } else if result.is_err() && tray_was_running {
+            let result = updating(args)
+                .and_then(|u| run_install(&payload, &stub, &opts, u, quiet).map(|()| u));
+            let result = match result {
+                Ok(Some(_)) if !args.no_start => {
+                    start_after_update(&opts.dir, tray_was_running);
+                    Ok(())
+                }
+                Ok(_) if !args.no_start => {
+                    start_after_install(&opts.dir, tray_was_running || opts.autostart, false);
+                    Ok(())
+                }
+                other => other.map(|_| ()),
+            };
+            if result.is_err() && tray_was_running {
                 // Ended for nothing: the old tray comes back.
                 start_after_install(&opts.dir, true, false);
             }
@@ -239,23 +303,36 @@ fn window(mode: Mode, args: &Args) -> Result<i32, slint::PlatformError> {
     let done = Arc::new(AtomicBool::new(false));
 
     match &mode {
-        Mode::Install(payload, stub) => {
-            let opts = install_options(args);
-            if let Some(existing) = install::installed()
-                && args.dir.is_none()
-            {
-                let version = if existing.version.is_empty() {
-                    "?".to_owned()
-                } else {
-                    existing.version
+        Mode::Install(payload, stub) => match updating(args) {
+            Ok(update) => {
+                let opts = install_options(args);
+                let existing = install::installed()
+                    .filter(|e| args.dir.is_none() || args.dir.as_ref() == Some(&e.dir))
+                    .map(|e| e.version);
+                let existing = match (&update, &args.from) {
+                    (Some(_), Some(from)) => Some(from.clone()),
+                    (Some(_), None) => Some(existing.unwrap_or_default()),
+                    (None, _) => existing,
                 };
-                app.set_existing(SharedString::from(version));
+                if let Some(version) = existing {
+                    let version = if version.is_empty() {
+                        "?".into()
+                    } else {
+                        version
+                    };
+                    app.set_existing(SharedString::from(version));
+                }
+                app.set_folder(SharedString::from(opts.dir.display().to_string()));
+                app.set_autostart(opts.autostart);
+                app.set_desktop(opts.desktop);
+                wire_install(&app, payload.clone(), stub.clone(), done.clone(), update);
             }
-            app.set_folder(SharedString::from(opts.dir.display().to_string()));
-            app.set_autostart(opts.autostart);
-            app.set_desktop(opts.desktop);
-            wire_install(&app, payload.clone(), stub.clone(), done.clone());
-        }
+            Err(e) => {
+                app.set_error(SharedString::from(e));
+                app.set_can_retry(false);
+                app.set_page(3);
+            }
+        },
         Mode::Uninstall(dir) => {
             app.set_uninstall(true);
             let version = install::installed()
@@ -269,6 +346,7 @@ fn window(mode: Mode, args: &Args) -> Result<i32, slint::PlatformError> {
         }
         Mode::Broken(e) => {
             app.set_error(SharedString::from(e.as_str()));
+            app.set_can_retry(false);
             app.set_page(3);
         }
     }
@@ -288,17 +366,23 @@ fn window(mode: Mode, args: &Args) -> Result<i32, slint::PlatformError> {
     if let Some(hwnd) = window_handle(&app) {
         feder_win::window::round_corners(hwnd);
     }
+    // Feder's updater asked for this: no questions, start right away.
+    if args.update && app.get_page() == 0 {
+        app.invoke_install();
+    }
     app.run()?;
 
     let succeeded = done.load(Ordering::SeqCst);
     if succeeded && let Mode::Uninstall(dir) = &mode {
         install::schedule_cleanup(dir);
     }
-    Ok(if succeeded || matches!(mode, Mode::Broken(_)) {
-        0
-    } else {
-        1
-    })
+    Ok(
+        if succeeded || (matches!(mode, Mode::Broken(_)) && !args.update) {
+            0
+        } else {
+            1
+        },
+    )
 }
 
 fn wire_install(
@@ -306,7 +390,18 @@ fn wire_install(
     payload: Arc<Payload>,
     stub: Arc<Vec<u8>>,
     done: Arc<AtomicBool>,
+    updating: Option<Updating>,
 ) {
+    let weak = app.as_weak();
+    app.on_retry(move || {
+        let Some(app) = weak.upgrade() else { return };
+        if updating.is_some() {
+            app.invoke_install();
+        } else {
+            app.set_page(0);
+        }
+    });
+
     let weak = app.as_weak();
     app.on_pick_folder(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -342,7 +437,7 @@ fn wire_install(
                 });
             };
             let tray_was_running = coordination::tray_running();
-            let result = install::install(&payload, &stub, &opts, VERSION, &report);
+            let result = run_install(&payload, &stub, &opts, updating, &report);
             if result.is_ok() {
                 finished.store(true, Ordering::SeqCst);
             } else if tray_was_running {
@@ -350,6 +445,11 @@ fn wire_install(
                 start_after_install(&opts.dir, true, false);
             }
             let _ = weak.upgrade_in_event_loop(move |app| match result {
+                Ok(()) if updating.is_some() => {
+                    // Back to where the update was started.
+                    start_after_update(&opts.dir, tray_was_running);
+                    let _ = slint::quit_event_loop();
+                }
                 Ok(()) => {
                     app.set_page(2);
                     // The tray comes back when the window closes.
@@ -375,6 +475,12 @@ fn wire_install(
 }
 
 fn wire_uninstall(app: &SetupWindow, dir: PathBuf, done: Arc<AtomicBool>) {
+    let weak = app.as_weak();
+    app.on_retry(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_page(0);
+        }
+    });
     let weak = app.as_weak();
     app.on_remove(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -477,6 +583,23 @@ mod tests {
         assert!(args.silent && args.no_autostart && args.no_start && !args.desktop);
         assert_eq!(args.dir, Some(PathBuf::from(r"C:\Temp\Feder Test")));
         assert!(args.pack.is_none());
+    }
+
+    #[test]
+    fn update_arguments() {
+        let args = parse(&["--update", r"--dir=D:\Tools\feder", "--from=0.1.1"]);
+        assert!(args.update && !args.silent);
+        assert_eq!(args.dir, Some(PathBuf::from(r"D:\Tools\feder")));
+        assert_eq!(args.from.as_deref(), Some("0.1.1"));
+        // An update needs a folder that holds Feder.
+        assert!(updating(&parse(&["--update"])).is_err());
+        let empty = std::env::temp_dir().join(format!("feder-setup-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        let args = parse(&["--update", &format!("--dir={}", empty.display())]);
+        assert!(updating(&args).unwrap_err().contains("kein Feder"));
+        std::fs::write(empty.join("feder-tray.exe"), b"MZ").unwrap();
+        assert!(updating(&args).unwrap().unwrap().portable);
+        let _ = std::fs::remove_dir_all(&empty);
     }
 
     #[test]

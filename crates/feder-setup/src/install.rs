@@ -158,6 +158,44 @@ fn folder_size_kb(dir: &Path) -> u32 {
     u32::try_from(bytes / 1024).unwrap_or(u32::MAX)
 }
 
+/// Feder's own updater starts the setup and then closes its window; this
+/// waits until it is gone (at most 20 seconds).
+pub fn wait_for_window_closed(report: Report) {
+    if !coordination::config_window_open() {
+        return;
+    }
+    report(0.01, "Warten, bis sich das Feder-Fenster schließt …".into());
+    let started = Instant::now();
+    while coordination::config_window_open() && started.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Updates the portable copy in `dir`: replaces its program files and
+/// registers nothing (no shortcuts, no uninstaller, autostart untouched).
+pub fn update_portable(payload: &Payload, dir: &Path, report: Report) -> Result<(), String> {
+    report(0.02, "Feder wird beendet …".into());
+    quit_running(dir)?;
+    // The icon is only for the shortcuts of an installation.
+    let files: Vec<_> = payload.files.iter().filter(|f| f.path != ICON).collect();
+    let total = files
+        .iter()
+        .map(|f| f.data.len() as u64)
+        .sum::<u64>()
+        .max(1) as f32;
+    let mut done = 0u64;
+    for file in files {
+        report(
+            0.05 + 0.9 * done as f32 / total,
+            format!("{} wird ersetzt …", file.path),
+        );
+        write_retrying(&dir.join(&file.path), &file.data)?;
+        done += file.data.len() as u64;
+    }
+    report(1.0, "Fertig".into());
+    Ok(())
+}
+
 /// Copies the program files, the uninstaller and the shortcuts and
 /// registers Feder under "Installed apps".
 pub fn install(

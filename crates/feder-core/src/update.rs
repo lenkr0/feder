@@ -1,24 +1,30 @@
 //! Updates: version numbers and the manifest of a release.
 //!
-//! A release carries `update.txt` (the manifest below, TOML) and
-//! `update.sig` (an ECDSA P-256 signature over the exact bytes of
-//! `update.txt`, as 128 hex digits `r || s`). Feder checks the signature
-//! with the public key built into it before it trusts any name, size or
-//! hash in the manifest (see `feder_win::update`).
+//! A release carries `update.txt`: the manifest below (TOML) followed by a
+//! last line `signature = "<128 hex digits>"`, an ECDSA P-256 signature
+//! (`r || s`) over the exact bytes above that line. Feder checks the
+//! signature with the public key built into it before it trusts the
+//! version, size or hash in the manifest (see `feder_win::update`).
+//!
+//! The manifest describes the release's setup (`Feder-Setup-<version>.exe`):
+//! an update loads it, checks size and SHA-256 and lets it replace the
+//! files, for installed and portable copies alike.
 
 use std::fmt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-/// Files an update may replace; nothing else is ever written.
+/// Feder's exes (leftover `*.old` files of older updates are removed).
 pub const FILES: &[&str] = &["feder-tray.exe", "feder-config.exe", "feder-probe.exe"];
-/// Largest file of an update.
-pub const MAX_FILE_SIZE: u64 = 64 * 1024 * 1024;
+/// Largest setup an update loads.
+pub const MAX_SETUP_SIZE: u64 = 128 * 1024 * 1024;
 /// Largest manifest Feder reads.
 pub const MAX_MANIFEST_LEN: usize = 16 * 1024;
-/// Format number of the manifest.
-const FORMAT: u32 = 1;
+/// Format number of the manifest (1 listed the exes, up to Feder 0.1.0).
+const FORMAT: u32 = 2;
+/// Start of the signature line, the last line of `update.txt`.
+const SIGNATURE: &str = "signature = \"";
 
 /// A version number `major.minor.patch`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -57,19 +63,14 @@ impl fmt::Display for Version {
     }
 }
 
-/// One file of an update.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FileEntry {
-    pub name: String,
-    pub size: u64,
-    pub sha256: [u8; 32],
-}
-
 /// The signed description of a release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     pub version: Version,
-    pub files: Vec<FileEntry>,
+    /// Size of the setup in bytes.
+    pub size: u64,
+    /// SHA-256 of the setup.
+    pub sha256: [u8; 32],
 }
 
 #[derive(Deserialize)]
@@ -77,15 +78,14 @@ pub struct Manifest {
 struct RawManifest {
     format: u32,
     version: String,
-    file: Vec<RawFile>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawFile {
-    name: String,
+    setup: String,
     size: u64,
     sha256: String,
+}
+
+/// File name of a release's setup.
+pub fn setup_name(version: Version) -> String {
+    format!("Feder-Setup-{version}.exe")
 }
 
 /// Lower-case hex.
@@ -105,14 +105,38 @@ pub fn unhex(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// The signature from the text of `update.sig`.
+/// A signature as 128 hex digits.
 pub fn parse_signature(text: &str) -> Option<[u8; 64]> {
     unhex(text)?.try_into().ok()
 }
 
+/// Splits `update.txt` into the signed part (everything above the last
+/// line, as it is) and the signature in that last line.
+pub fn split_signed(file: &str) -> Option<(&str, [u8; 64])> {
+    let file = file.strip_suffix('\n').unwrap_or(file);
+    let start = file.rfind('\n').map_or(0, |i| i + 1);
+    let (body, last) = file.split_at(start);
+    let digits = last
+        .trim_end_matches('\r')
+        .strip_prefix(SIGNATURE)?
+        .strip_suffix('"')?;
+    Some((body, parse_signature(digits)?))
+}
+
+/// The last line of `update.txt` for `signature`.
+pub fn signature_line(signature: &[u8; 64]) -> String {
+    format!("{SIGNATURE}{}\"\n", hex(signature))
+}
+
 impl Manifest {
-    /// Reads and checks a manifest: known format, only the files in
-    /// [`FILES`], each once, with a plausible size and a SHA-256.
+    /// File name of the setup in the release.
+    pub fn setup_name(&self) -> String {
+        setup_name(self.version)
+    }
+
+    /// Reads and checks a manifest (the signed part of `update.txt`): known
+    /// format, the setup of this version with a plausible size and a
+    /// SHA-256.
     pub fn parse(text: &str) -> Result<Manifest, String> {
         if text.len() > MAX_MANIFEST_LEN {
             return Err("the manifest is too large".into());
@@ -123,47 +147,32 @@ impl Manifest {
         }
         let version =
             Version::parse(&raw.version).ok_or_else(|| format!("bad version `{}`", raw.version))?;
-        if raw.file.is_empty() {
-            return Err("the manifest lists no files".into());
+        if raw.setup != setup_name(version) {
+            return Err(format!("`{}` is not the setup of {version}", raw.setup));
         }
-        let mut files: Vec<FileEntry> = Vec::new();
-        for f in raw.file {
-            if !FILES.contains(&f.name.as_str()) {
-                return Err(format!("`{}` is not a Feder file", f.name));
-            }
-            if files.iter().any(|e| e.name == f.name) {
-                return Err(format!("`{}` is listed twice", f.name));
-            }
-            if f.size == 0 || f.size > MAX_FILE_SIZE {
-                return Err(format!("`{}` has an odd size", f.name));
-            }
-            let sha256 = unhex(&f.sha256)
-                .and_then(|b| <[u8; 32]>::try_from(b).ok())
-                .ok_or_else(|| format!("`{}` has no valid SHA-256", f.name))?;
-            files.push(FileEntry {
-                name: f.name,
-                size: f.size,
-                sha256,
-            });
+        if raw.size < 1024 || raw.size > MAX_SETUP_SIZE {
+            return Err("the setup has an odd size".into());
         }
-        Ok(Manifest { version, files })
+        let sha256 = unhex(&raw.sha256)
+            .and_then(|b| <[u8; 32]>::try_from(b).ok())
+            .ok_or("the setup has no valid SHA-256")?;
+        Ok(Manifest {
+            version,
+            size: raw.size,
+            sha256,
+        })
     }
 
-    /// The manifest as written into a release.
+    /// The signed part of `update.txt`; [`signature_line`] follows it.
     pub fn to_text(&self) -> String {
-        let mut s = format!(
-            "# Feder update manifest, signed by update.sig\nformat = {FORMAT}\nversion = \"{}\"\n",
-            self.version
-        );
-        for f in &self.files {
-            s.push_str(&format!(
-                "\n[[file]]\nname = \"{}\"\nsize = {}\nsha256 = \"{}\"\n",
-                f.name,
-                f.size,
-                hex(&f.sha256)
-            ));
-        }
-        s
+        format!(
+            "# Feder update manifest. The last line signs everything above it.\n\
+             format = {FORMAT}\nversion = \"{}\"\nsetup = \"{}\"\nsize = {}\nsha256 = \"{}\"\n",
+            self.version,
+            self.setup_name(),
+            self.size,
+            hex(&self.sha256)
+        )
     }
 }
 
@@ -229,18 +238,8 @@ mod tests {
     fn manifest() -> Manifest {
         Manifest {
             version: Version::parse("0.2.0").unwrap(),
-            files: vec![
-                FileEntry {
-                    name: "feder-tray.exe".into(),
-                    size: 600_000,
-                    sha256: [0xAB; 32],
-                },
-                FileEntry {
-                    name: "feder-config.exe".into(),
-                    size: 6_000_000,
-                    sha256: [0x01; 32],
-                },
-            ],
+            size: 14_000_000,
+            sha256: [0xAB; 32],
         }
     }
 
@@ -260,16 +259,22 @@ mod tests {
     fn manifests_round_trip() {
         let m = manifest();
         assert_eq!(Manifest::parse(&m.to_text()).unwrap(), m);
+        assert!(m.to_text().contains("setup = \"Feder-Setup-0.2.0.exe\""));
     }
 
     #[test]
     fn foreign_files_and_odd_entries_are_refused() {
         let text = manifest().to_text();
         for (from, to, why) in [
-            ("feder-tray.exe", "..\\\\evil.exe", "path"),
-            ("feder-config.exe", "feder-tray.exe", "twice"),
-            ("size = 600000", "size = 0", "empty"),
-            ("format = 1", "format = 2", "format"),
+            ("Feder-Setup-0.2.0.exe", "..\\\\evil.exe", "path"),
+            (
+                "Feder-Setup-0.2.0.exe",
+                "Feder-Setup-0.1.0.exe",
+                "other version",
+            ),
+            ("size = 14000000", "size = 0", "empty"),
+            ("size = 14000000", "size = 999999999999", "huge"),
+            ("format = 2", "format = 1", "format"),
             ("version = \"0.2.0\"", "version = \"next\"", "version"),
         ] {
             let broken = text.replacen(from, to, 1);
@@ -277,6 +282,21 @@ mod tests {
         }
         let short = text.replacen(&"ab".repeat(32), "ab", 1);
         assert!(Manifest::parse(&short).is_err(), "short hash");
+        let extra = format!("{text}\n[[file]]\nname = \"feder-tray.exe\"\n");
+        assert!(Manifest::parse(&extra).is_err(), "unknown fields");
+    }
+
+    #[test]
+    fn the_signature_is_the_last_line() {
+        let body = manifest().to_text();
+        let file = format!("{body}{}", signature_line(&[0x0F; 64]));
+        assert_eq!(split_signed(&file), Some((body.as_str(), [0x0F; 64])));
+        // Without the final newline, and with Windows line ends in the line.
+        let crlf = file.trim_end().to_owned() + "\r\n";
+        assert_eq!(split_signed(&crlf).map(|(_, s)| s), Some([0x0F; 64]));
+        assert_eq!(split_signed(&body), None, "no signature line");
+        let moved = format!("{}{body}", signature_line(&[0x0F; 64]));
+        assert_eq!(split_signed(&moved), None, "not the last line");
     }
 
     #[test]
@@ -310,7 +330,6 @@ mod tests {
     fn signatures_are_128_hex_digits() {
         let sig = "0f".repeat(64);
         assert_eq!(parse_signature(&sig), Some([0x0F; 64]));
-        assert_eq!(parse_signature(&format!("{sig}\n")), Some([0x0F; 64]));
         assert_eq!(parse_signature("0f0f"), None);
         assert_eq!(parse_signature(&"zz".repeat(64)), None);
     }

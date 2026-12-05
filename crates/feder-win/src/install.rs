@@ -22,13 +22,3 @@ pub fn is_installed_dir(dir: &Path) -> bool {
     let canonical = |p: &Path| std::fs::canonicalize(p).ok();
     installed_dir().is_some_and(|i| canonical(&i).is_some() && canonical(&i) == canonical(dir))
 }
-
-/// After an update of the installed copy: the version shown in "Installed
-/// apps". Does nothing for a portable copy.
-pub fn update_version(dir: &Path, version: &str) {
-    if is_installed_dir(dir)
-        && let Err(e) = registry::write_string(UNINSTALL_KEY, "DisplayVersion", version)
-    {
-        log::warn!("cannot update the installed version: {e}");
-    }
-}

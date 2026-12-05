@@ -130,10 +130,13 @@ export component SetupWindow inherits Window {
     in property <float> progress;
     in property <string> status;
     in property <string> error;
+    // "Noch einmal" on the error page.
+    in property <bool> can-retry: true;
     callback pick-folder();
     callback install();
     callback remove();
     callback finish();
+    callback retry();
     callback close();
     callback window-drag();
     callback window-minimize();
@@ -373,10 +376,10 @@ export component SetupWindow inherits Window {
                         root.remove();
                     }
                 }
-                if root.page == 3: Button {
+                if root.page == 3 && root.can-retry: Button {
                     text: "Noch einmal";
                     clicked => {
-                        root.page = 0;
+                        root.retry();
                     }
                 }
                 if root.page >= 2: Button {

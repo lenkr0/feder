@@ -2,22 +2,18 @@
 //! "install". The tray checks once a day and leaves its result in
 //! `%LOCALAPPDATA%\Feder\update.toml`; installing always starts here.
 //!
-//! Installing loads and verifies the files (see `feder_win::update`), ends
-//! the tray, replaces the exes, starts the new tray and a new window
-//! (`--updated`) and closes this one.
+//! Installing loads the release's setup and verifies it against the signed
+//! manifest (see `feder_win::update`), starts it in update mode and closes
+//! this window. The setup ends the tray, replaces the files and starts the
+//! new tray and a new window (`--updated`).
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 use feder_core::update::{UpdateState, Version, unix_now};
-use feder_win::coordination;
 use feder_win::update::{self, UpdateError};
 use slint::ComponentHandle;
 
 use crate::ui::AppWindow;
-
-/// How long the tray gets to end before the exes are replaced.
-const TRAY_QUIT_WAIT: Duration = Duration::from_secs(10);
 
 fn state_file() -> Option<PathBuf> {
     feder_win::paths::data_dir().map(|d| d.join("update.toml"))
@@ -81,7 +77,7 @@ fn error_text(e: &UpdateError) -> String {
         UpdateError::BadSignature => "Die Signatur des Updates stimmt nicht; Feder installiert es nicht.".into(),
         UpdateError::BadManifest(e) => format!("Die Update-Beschreibung ist ungültig ({e}); Feder installiert nichts."),
         UpdateError::BadFile(name) => format!("{name} passt nicht zur signierten Beschreibung; Feder installiert nichts."),
-        UpdateError::Io(e) => format!("Die Dateien ließen sich nicht ersetzen ({e}). Liegt Feder in einem schreibgeschützten Ordner?"),
+        UpdateError::Io(e) => format!("Das Update ließ sich nicht speichern oder starten ({e})."),
     }
 }
 
@@ -165,7 +161,7 @@ fn search(app: &AppWindow) {
     });
 }
 
-/// Loads, verifies and installs the newest version, then restarts Feder.
+/// Loads and verifies the newest setup, starts it and closes this window.
 fn install(app: &AppWindow) {
     if app.get_update_busy() {
         return;
@@ -193,7 +189,7 @@ fn install(app: &AppWindow) {
             }
             let version = manifest.version;
             let mut shown = u64::MAX;
-            let stage = update::download(&base, &manifest, &downloads, &mut |done, total| {
+            let setup = update::download(&base, &manifest, &downloads, &mut |done, total| {
                 let percent = done * 100 / total.max(1);
                 if percent != shown {
                     shown = percent;
@@ -207,22 +203,8 @@ fn install(app: &AppWindow) {
                     });
                 }
             })?;
-            log::info!("update {version} downloaded and verified; replacing the exes");
-            let tray_was_running = coordination::tray_running();
-            if tray_was_running {
-                coordination::request_tray_quit();
-                let deadline = Instant::now() + TRAY_QUIT_WAIT;
-                while coordination::tray_running() && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
-            let installed = update::install(&stage, &manifest, &target);
-            // The tray from the folder: the new one, or the old one again.
-            if tray_was_running {
-                let _ = std::process::Command::new(target.join("feder-tray.exe")).spawn();
-            }
-            installed?;
-            log::info!("update {version} installed");
+            log::info!("update {version} downloaded and verified; starting the setup");
+            update::start_setup(&setup, &target)?;
             Ok(version)
         })();
         let _ = slint::invoke_from_event_loop(move || {
@@ -234,7 +216,9 @@ fn install(app: &AppWindow) {
                     state.checked = Some(unix_now());
                     state.available = None;
                     save_state(&state);
-                    restart(&target);
+                    // The setup waits for this window to close.
+                    app.set_update_status(format!("Feder {version} wird installiert …").into());
+                    let _ = slint::quit_event_loop();
                 }
                 Ok(_) => {
                     app.set_update_status(
@@ -248,19 +232,6 @@ fn install(app: &AppWindow) {
             }
         });
     });
-}
-
-/// Starts the new window and closes this one.
-fn restart(target: &std::path::Path) {
-    match std::process::Command::new(target.join("feder-config.exe"))
-        .arg("--updated")
-        .spawn()
-    {
-        Ok(_) => {
-            let _ = slint::quit_event_loop();
-        }
-        Err(e) => log::warn!("cannot start the new window: {e}"),
-    }
 }
 
 #[cfg(test)]
