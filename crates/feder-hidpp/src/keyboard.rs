@@ -29,7 +29,7 @@ use feder_core::transport::HidTransport;
 use feder_core::write::{
     Backup, ConfigDevice, DeviceSettings, KeyBacklight, Storage, WriteConsent, WritePlan, WriteStep,
 };
-use feder_core::{Battery, Capability, DeviceInfo, DeviceKind, Error, Result};
+use feder_core::{Battery, Capability, DeviceInfo, DeviceKind, Error, Result, tr, trf};
 
 use crate::config::{Shared, device_info, err, parse_hex};
 use crate::features::{BACKLIGHT2, FN_INVERSION_WITH_DEFAULT};
@@ -353,7 +353,11 @@ impl KeyboardConfig {
             && !now.same_as(&new)
         {
             steps.push(WriteStep {
-                label: "Beleuchtung setzen (0x1982 fn 1)".into(),
+                label: tr!(
+                    "set backlight (0x1982 fn 1)",
+                    "Beleuchtung setzen (0x1982 fn 1)"
+                )
+                .into(),
                 report: request(self.dev, index, 1, SWID_CONFIG, &new.set_params()),
             });
         }
@@ -362,7 +366,11 @@ impl KeyboardConfig {
             && now.state != new.state
         {
             steps.push(WriteStep {
-                label: format!("F-Tasten setzen (0x40A3 fn 1, Kanal {})", host + 1),
+                label: trf!(
+                    "set F keys (0x40A3 fn 1, channel {})",
+                    "F-Tasten setzen (0x40A3 fn 1, Kanal {})",
+                    host + 1
+                ),
                 report: request(self.dev, index, 1, SWID_CONFIG, &[host, new.state]),
             });
         }
@@ -373,7 +381,8 @@ impl KeyboardConfig {
             Storage::Persistent,
         );
         if let Some((_, host)) = self.fn_keys {
-            plan = plan.with_note(format!(
+            plan = plan.with_note(trf!(
+                "The F-key setting only applies to Easy-Switch channel {}; you can toggle it on the keyboard at any time with Fn+Esc.",
                 "Die F-Tasten-Einstellung gilt nur für Easy-Switch-Kanal {}; Fn+Esc schaltet sie an der Tastatur jederzeit um.",
                 host + 1
             ));
@@ -464,7 +473,8 @@ impl ConfigDevice for KeyboardConfig {
                 ..f
             });
         }
-        Ok(self.plan_target(&current, &target).with_note(format!(
+        Ok(self.plan_target(&current, &target).with_note(trf!(
+            "Restores the backup from {}.",
             "Stellt die Sicherung vom {} wieder her.",
             backup.created
         )))

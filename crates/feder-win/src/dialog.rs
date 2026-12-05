@@ -16,7 +16,7 @@ const MAX_PATH_LEN: usize = 32 * 1024;
 
 /// Shows the "Open" dialog and returns the chosen file, or `None` if the
 /// user cancelled. `filters` are (description, pattern) pairs such as
-/// `("VIA-Definition", "*.json")`. Blocks until the dialog closes, so call it
+/// `("VIA definition", "*.json")`. Blocks until the dialog closes, so call it
 /// from a thread that does not run the window.
 pub fn open_file(title: &str, filters: &[(&str, &str)]) -> Option<PathBuf> {
     // "Description\0Pattern\0...\0\0"

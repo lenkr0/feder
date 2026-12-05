@@ -10,7 +10,9 @@ use feder_core::write::{
     Backup, ConfigDevice, DeviceSettings, LayoutInfo, LayoutSource, RgbLight, Storage,
     WriteConsent, WritePlan, WriteStep,
 };
-use feder_core::{Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result};
+use feder_core::{
+    Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result, tr, trf,
+};
 
 use crate::import::{self, Definition};
 use crate::keycode::{self, Keycode};
@@ -463,14 +465,16 @@ impl ViaConfig {
         let rgb_changed = before.rgb != after.rgb;
         let mut plan = WritePlan::new(before, after, steps, Storage::Persistent);
         if keymap_changed {
-            plan = plan.with_note(
+            plan = plan.with_note(tr!(
+                "Key assignments are stored in the keyboard's EEPROM and work even without Feder. Feder never changes layer keys such as Fn.",
                 "Tastenbelegungen landen im EEPROM der Tastatur und gelten auch ohne Feder. Ebenen-Tasten wie Fn ändert Feder nie.",
-            );
+            ));
         }
         if rgb_changed {
-            plan = plan.with_note(
+            plan = plan.with_note(tr!(
+                "The lighting changes straight away; the last report saves it to the keyboard's EEPROM.",
                 "Die Beleuchtung ändert sich sofort; der letzte Report speichert sie im EEPROM der Tastatur.",
-            );
+            ));
         }
         Ok(plan)
     }
@@ -518,7 +522,8 @@ impl ConfigDevice for ViaConfig {
                 backup.name, self.info.name
             )));
         }
-        Ok(self.plan_to(&backup.settings)?.with_note(format!(
+        Ok(self.plan_to(&backup.settings)?.with_note(trf!(
+            "Restores the backup from {}.",
             "Stellt die Sicherung vom {} wieder her.",
             backup.created
         )))

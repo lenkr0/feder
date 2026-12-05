@@ -143,7 +143,7 @@ pub fn usage_for_scancode(scancode: u16) -> Option<u8> {
 /// "Eingabe", "F5", ...).
 pub fn key_label(usage: u8) -> String {
     let Some(sc) = scancode(usage) else {
-        return format!("Taste {usage:#04X}");
+        return feder_core::trf!("Key {usage:#04X}", "Taste {usage:#04X}");
     };
     if let Some(c) = key_char(sc) {
         return c.to_uppercase().collect();
@@ -153,7 +153,7 @@ pub fn key_label(usage: u8) -> String {
     // SAFETY: `buf` is writable for its full length, which we pass.
     let n = unsafe { GetKeyNameTextW(lparam, buf.as_mut_ptr(), buf.len() as i32) };
     if n <= 0 {
-        return format!("Taste {usage:#04X}");
+        return feder_core::trf!("Key {usage:#04X}", "Taste {usage:#04X}");
     }
     let name = String::from_utf16_lossy(&buf[..n as usize]);
     // Single letters come back in upper case already; longer names are

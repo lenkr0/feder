@@ -17,7 +17,8 @@ use feder_core::write::{
     Backup, ConfigDevice, DeviceSettings, DpiConfig, Storage, WriteConsent, WritePlan, WriteStep,
 };
 use feder_core::{
-    Battery, Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result,
+    Battery, Capability, Connection, DeviceId, DeviceInfo, DeviceKind, Error, Family, Result, tr,
+    trf,
 };
 
 use crate::features::ONBOARD_PROFILES;
@@ -48,7 +49,11 @@ fn writable(format: u8) -> bool {
 
 fn not_verified() -> Error {
     Error::Refused(
-        "Schreiben ist für das Profilformat dieser Maus noch nicht am Gerät geprüft; Feder zeigt die Werte vorerst nur an.".into(),
+        tr!(
+            "Writing this mouse's profile format has not been tested on a real device yet; for now, Feder only shows the values.",
+            "Schreiben ist für das Profilformat dieser Maus noch nicht am Gerät geprüft; Feder zeigt die Werte vorerst nur an."
+        )
+        .into(),
     )
 }
 
@@ -351,7 +356,8 @@ impl HidppConfig {
                 .map(|(label, report)| WriteStep { label, report })
                 .collect()
         };
-        Ok(WritePlan::new(before, after, steps, Storage::Flash).with_note(format!(
+        Ok(WritePlan::new(before, after, steps, Storage::Flash).with_note(trf!(
+            "Feder only rewrites profile {} (DPI stages, start stage, polling rate); button assignments and all other bytes stay as they are. The directory and the factory profile are never written.",
             "Feder schreibt nur Profil {} neu (DPI-Stufen, Startstufe, Abfragerate); Tastenbelegung und alle anderen Bytes bleiben, wie sie sind. Verzeichnis und Werksprofil werden nie beschrieben.",
             sector
         )))
@@ -430,7 +436,8 @@ impl ConfigDevice for HidppConfig {
         if image.len() != current.len() || !onboard::crc_ok(&image) {
             return Err(Error::InvalidData("the backup image is damaged".into()));
         }
-        Ok(self.plan_image(sector, &current, image)?.with_note(format!(
+        Ok(self.plan_image(sector, &current, image)?.with_note(trf!(
+            "Restores the backup from {}.",
             "Stellt die Sicherung vom {} wieder her.",
             backup.created
         )))

@@ -259,7 +259,7 @@ fn restoring_a_backup_plans_the_old_values() {
         (&old.dpi, old.polling_hz)
     );
     assert_eq!(plan.steps.len(), 3);
-    assert!(plan.notes[0].contains("Stellt die Sicherung"));
+    assert!(plan.notes[0].contains("Restores the backup"));
 
     let mut foreign = backup.clone();
     foreign.device = "razer-deathadder-essential".into();
@@ -381,7 +381,7 @@ fn buttons_hypershift_layer_first_then_normal_and_mirror_checked() {
         [(0x41, 1), (0x40, 0), (0x41, 0)],
         "HyperShift layer first"
     );
-    assert!(plan.notes.iter().any(|n| n.contains("linke Maustaste")));
+    assert!(plan.notes.iter().any(|n| n.contains("left mouse button")));
     assert_eq!(
         Action::decode(plan.after.buttons[1].function),
         Action::HyperShift

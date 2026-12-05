@@ -16,7 +16,7 @@ use feder_core::write::{
 };
 use feder_core::{
     Battery, Capability, CapabilityKind, ChargeState, Connection, DeviceId, DeviceInfo, Error,
-    Family, LightZone, Result,
+    Family, LightZone, Result, tr, trf,
 };
 
 use crate::report::{self, BUFFER_LEN};
@@ -455,9 +455,10 @@ impl RazerConfig {
         let steps = self.steps(&before, &after)?;
         let mut plan = WritePlan::new(before, after, steps, Storage::Persistent);
         if plan.before.buttons != plan.after.buttons {
-            plan = plan.with_note(
+            plan = plan.with_note(tr!(
+                "Button assignments are stored in the mouse's saved profile and work even without Feder. Feder never changes the left mouse button.",
                 "Tastenbelegungen landen im gespeicherten Profil der Maus und gelten auch ohne Feder. Die linke Maustaste ändert Feder nie.",
-            );
+            ));
         }
         Ok(plan)
     }
@@ -512,7 +513,8 @@ impl ConfigDevice for RazerConfig {
                 backup.name, self.info.name
             )));
         }
-        Ok(self.plan_to(&backup.settings)?.with_note(format!(
+        Ok(self.plan_to(&backup.settings)?.with_note(trf!(
+            "Restores the backup from {}.",
             "Stellt die Sicherung vom {} wieder her.",
             backup.created
         )))
