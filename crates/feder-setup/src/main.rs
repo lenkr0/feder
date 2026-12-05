@@ -14,6 +14,8 @@
 //! - `--update --dir=<folder> [--from=<version>]`: started by Feder's own
 //!   updater; updates the Feder in that folder right away (an installed copy
 //!   fully, a portable copy only its files) and starts it again
+//! - `--lang=en|de`: language (default: the one in the settings, else
+//!   English); an installation stores it in the settings
 //! - `--theme=light|dark`: colour scheme (screenshots)
 //! - `--pack <folder> <target.exe>`: build a setup file (release workflow)
 
@@ -34,6 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use feder_core::{Language, Settings, i18n, tr, trf};
 use feder_win::coordination;
 use slint::{CloseRequestResponse, ComponentHandle, SharedString};
 use ui::{SetupWindow, Theme};
@@ -42,8 +45,13 @@ use crate::install::Options;
 use crate::payload::Payload;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const NO_PAYLOAD: &str =
-    "Diese Datei enthält kein Feder. Lade Feder-Setup.exe von github.com/lenkr0/feder herunter.";
+fn no_payload() -> String {
+    tr!(
+        "This file does not contain Feder. Download Feder-Setup.exe from github.com/lenkr0/feder.",
+        "Diese Datei enthält kein Feder. Lade Feder-Setup.exe von github.com/lenkr0/feder herunter."
+    )
+    .to_owned()
+}
 
 /// Parsed command line.
 #[derive(Debug, Default)]
@@ -56,6 +64,7 @@ struct Args {
     delete_data: bool,
     update: bool,
     from: Option<String>,
+    lang: Option<Language>,
     theme: Option<i32>,
     pack: Option<(PathBuf, PathBuf)>,
 }
@@ -82,6 +91,12 @@ impl Args {
                         parsed.dir = Some(PathBuf::from(dir.trim_matches('"')));
                     } else if let Some(from) = arg.strip_prefix("--from=") {
                         parsed.from = Some(from.to_owned());
+                    } else if let Some(lang) = arg.strip_prefix("--lang=") {
+                        parsed.lang = match lang {
+                            "de" => Some(Language::De),
+                            "en" => Some(Language::En),
+                            _ => None,
+                        };
                     } else if let Some(theme) = arg.strip_prefix("--theme=") {
                         parsed.theme = match theme {
                             "light" => Some(1),
@@ -111,7 +126,11 @@ fn updating(args: &Args) -> Result<Option<Updating>, String> {
     }
     let dir = args.dir.as_deref().ok_or("--update needs --dir=<folder>")?;
     if !dir.join(install::TRAY).is_file() && !dir.join(install::CONFIG).is_file() {
-        return Err(format!("In {} liegt kein Feder.", dir.display()));
+        return Err(trf!(
+            "There is no Feder in {}.",
+            "In {} liegt kein Feder.",
+            dir.display()
+        ));
     }
     Ok(Some(Updating {
         portable: !feder_win::install::is_installed_dir(dir),
@@ -138,7 +157,7 @@ fn mode(exe: &Path) -> Mode {
             Some(dir) if feder_win::install::is_installed_dir(dir) => {
                 Mode::Uninstall(dir.to_path_buf())
             }
-            _ => Mode::Broken(NO_PAYLOAD.into()),
+            _ => Mode::Broken(no_payload()),
         },
         Err(e) => Mode::Broken(e),
     }
@@ -252,7 +271,36 @@ fn start_after_update(dir: &Path, tray_was_running: bool) {
     let _ = win::launch(&dir.join(install::CONFIG), &["--updated"]);
 }
 
+/// The language to start with: `--lang`, else the one in the settings
+/// (English without settings).
+fn initial_language(args: &Args) -> Language {
+    args.lang.unwrap_or_else(|| {
+        feder_win::paths::settings_file()
+            .map(|p| Settings::load(&p).language)
+            .unwrap_or_default()
+    })
+}
+
+/// The language chosen in the setup becomes Feder's language.
+fn save_language(language: Language) {
+    if let Some(path) = feder_win::paths::settings_file()
+        && let Err(e) = Settings::store(&path, "language", language.key())
+    {
+        note(&format!("cannot save the language: {e}"));
+    }
+}
+
+/// The language currently shown.
+fn current_language() -> Language {
+    if i18n::german() {
+        Language::De
+    } else {
+        Language::En
+    }
+}
+
 fn silent(mode: Mode, args: &Args) -> i32 {
+    i18n::set(initial_language(args));
     let quiet: install::Report = &|_, _| {};
     let result = match mode {
         Mode::Install(payload, stub) => {
@@ -260,6 +308,9 @@ fn silent(mode: Mode, args: &Args) -> i32 {
             let tray_was_running = coordination::tray_running();
             let result = updating(args)
                 .and_then(|u| run_install(&payload, &stub, &opts, u, quiet).map(|()| u));
+            if let (Ok(None), Some(language)) = (&result, args.lang) {
+                save_language(language);
+            }
             let result = match result {
                 Ok(Some(_)) if !args.no_start => {
                     start_after_update(&opts.dir, tray_was_running);
@@ -292,8 +343,20 @@ fn silent(mode: Mode, args: &Args) -> i32 {
 }
 
 fn window(mode: Mode, args: &Args) -> Result<i32, slint::PlatformError> {
+    let language = initial_language(args);
+    i18n::set(language);
     select_backend()?;
     let app = SetupWindow::new()?;
+    let _ = slint::select_bundled_translation(i18n::code());
+    app.set_language(i32::from(language.is_german()));
+    app.on_language_changed(|index| {
+        i18n::set(if index == 1 {
+            Language::De
+        } else {
+            Language::En
+        });
+        let _ = slint::select_bundled_translation(i18n::code());
+    });
     if let Some(scheme) = args.theme {
         app.global::<Theme>().set_scheme(scheme);
     }
@@ -407,9 +470,11 @@ fn wire_install(
         let Some(app) = weak.upgrade() else { return };
         let current = PathBuf::from(app.get_folder().as_str());
         let start = current.parent().unwrap_or(&current).to_path_buf();
-        if let Some(chosen) =
-            win::pick_folder(window_handle(&app), &start, "Ordner für Feder wählen")
-        {
+        if let Some(chosen) = win::pick_folder(
+            window_handle(&app),
+            &start,
+            tr!("Choose a folder for Feder", "Ordner für Feder wählen"),
+        ) {
             let dir = install::with_app_folder(&chosen);
             app.set_folder(SharedString::from(dir.display().to_string()));
         }
@@ -424,7 +489,7 @@ fn wire_install(
             desktop: app.get_desktop(),
         };
         app.set_progress(0.0);
-        app.set_status(SharedString::from("Vorbereiten …"));
+        app.set_status(SharedString::from(tr!("Preparing …", "Vorbereiten …")));
         app.set_page(1);
         let (payload, stub, weak, finished) =
             (payload.clone(), stub.clone(), weak.clone(), done.clone());
@@ -437,9 +502,13 @@ fn wire_install(
                 });
             };
             let tray_was_running = coordination::tray_running();
+            let language = current_language();
             let result = run_install(&payload, &stub, &opts, updating, &report);
             if result.is_ok() {
                 finished.store(true, Ordering::SeqCst);
+                if updating.is_none() {
+                    save_language(language);
+                }
             } else if tray_was_running {
                 // Ended for nothing: the old tray comes back.
                 start_after_install(&opts.dir, true, false);
@@ -486,7 +555,7 @@ fn wire_uninstall(app: &SetupWindow, dir: PathBuf, done: Arc<AtomicBool>) {
         let Some(app) = weak.upgrade() else { return };
         let delete_data = app.get_delete_data();
         app.set_progress(0.0);
-        app.set_status(SharedString::from("Vorbereiten …"));
+        app.set_status(SharedString::from(tr!("Preparing …", "Vorbereiten …")));
         app.set_page(1);
         let (dir, weak, done) = (dir.clone(), weak.clone(), done.clone());
         std::thread::spawn(move || {
@@ -586,6 +655,13 @@ mod tests {
     }
 
     #[test]
+    fn language_argument() {
+        assert_eq!(parse(&["--lang=de"]).lang, Some(Language::De));
+        assert_eq!(parse(&["--lang=en"]).lang, Some(Language::En));
+        assert_eq!(parse(&["--lang=fr"]).lang, None);
+    }
+
+    #[test]
     fn update_arguments() {
         let args = parse(&["--update", r"--dir=D:\Tools\feder", "--from=0.1.1"]);
         assert!(args.update && !args.silent);
@@ -596,7 +672,7 @@ mod tests {
         let empty = std::env::temp_dir().join(format!("feder-setup-empty-{}", std::process::id()));
         std::fs::create_dir_all(&empty).unwrap();
         let args = parse(&["--update", &format!("--dir={}", empty.display())]);
-        assert!(updating(&args).unwrap_err().contains("kein Feder"));
+        assert!(updating(&args).unwrap_err().contains("no Feder"));
         std::fs::write(empty.join("feder-tray.exe"), b"MZ").unwrap();
         assert!(updating(&args).unwrap().unwrap().portable);
         let _ = std::fs::remove_dir_all(&empty);

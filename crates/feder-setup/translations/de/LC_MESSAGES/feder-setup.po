@@ -1,0 +1,104 @@
+# German texts of Feder Setup (msgid: English source text).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+
+msgid "That didn't work"
+msgstr "Das hat nicht geklappt"
+
+msgid "Feder was removed"
+msgstr "Feder wurde entfernt"
+
+msgid "Removing Feder …"
+msgstr "Feder wird entfernt …"
+
+msgid "Remove Feder"
+msgstr "Feder entfernen"
+
+msgid "Feder was updated"
+msgstr "Feder ist aktualisiert"
+
+msgid "Updating Feder …"
+msgstr "Feder wird aktualisiert …"
+
+msgid "Update Feder"
+msgstr "Feder aktualisieren"
+
+msgid "Feder is installed"
+msgstr "Feder ist installiert"
+
+msgid "Installing Feder …"
+msgstr "Feder wird installiert …"
+
+msgid "Install Feder"
+msgstr "Feder installieren"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "Version {} → {}"
+msgstr "Version {} → {}"
+
+msgid "Version {} · just for you, no admin rights"
+msgstr "Version {} · nur für dich, ohne Administratorrechte"
+
+msgid "Folder"
+msgstr "Ordner"
+
+msgid "Change …"
+msgstr "Ändern …"
+
+msgid "Start with Windows (batteries in the notification area)"
+msgstr "Mit Windows starten (Akkus im Infobereich)"
+
+msgid "Desktop shortcut"
+msgstr "Verknüpfung auf dem Desktop"
+
+msgid "Feder goes into the Start menu and under “Installed apps”. Later updates install themselves."
+msgstr "Feder kommt ins Startmenü und unter „Installierte Apps“. Updates installiert Feder später selbst."
+
+msgid "Also delete settings, backups and logs"
+msgstr "Auch Einstellungen, Sicherungen und Protokolle löschen"
+
+msgid "Open Feder now"
+msgstr "Feder jetzt öffnen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Try again"
+msgstr "Noch einmal"
+
+msgid "Removes Feder from {}, its Start menu entry and autostart. What Feder saved on your devices (DPI, buttons, lighting) stays there."
+msgstr "Entfernt Feder aus {}, den Eintrag im Startmenü und den Autostart. Was Feder auf deinen Geräten gespeichert hat (DPI, Tasten, Beleuchtung), bleibt dort."
+
+msgid "Thanks for trying Feder."
+msgstr "Danke, dass du Feder ausprobiert hast."
+
+msgid "You'll find Feder in the Start menu. The feather in the notification area shows your devices' batteries."
+msgstr "Du findest Feder im Startmenü. Das Federsymbol im Infobereich zeigt die Akkus deiner Geräte."
+
+msgid "Update"
+msgstr "Aktualisieren"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Minimize"
+msgstr "Minimieren"
+
+msgid "Maximize"
+msgstr "Maximieren"
+
+msgid "Restore"
+msgstr "Wiederherstellen"

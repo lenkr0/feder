@@ -21,7 +21,13 @@ const TRAILER: u64 = 32;
 /// Largest unpacked archive the setup accepts.
 const MAX_UNPACKED: usize = 256 * 1024 * 1024;
 
-const DAMAGED: &str = "Die Setup-Datei ist beschädigt. Bitte lade sie noch einmal herunter.";
+fn damaged() -> String {
+    feder_core::tr!(
+        "The setup file is damaged. Please download it again.",
+        "Die Setup-Datei ist beschädigt. Bitte lade sie noch einmal herunter."
+    )
+    .to_owned()
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File {
@@ -70,7 +76,7 @@ fn unarchive(mut data: &[u8]) -> Result<Vec<File>, String> {
     let mut files = Vec::new();
     let take = |data: &mut &[u8], n: usize| -> Result<Vec<u8>, String> {
         if data.len() < n {
-            return Err(DAMAGED.into());
+            return Err(damaged());
         }
         let (head, rest) = data.split_at(n);
         *data = rest;
@@ -78,8 +84,7 @@ fn unarchive(mut data: &[u8]) -> Result<Vec<File>, String> {
     };
     while !data.is_empty() {
         let len = u16::from_le_bytes(take(&mut data, 2)?.try_into().unwrap_or_default());
-        let path = String::from_utf8(take(&mut data, usize::from(len))?)
-            .map_err(|_| DAMAGED.to_string())?;
+        let path = String::from_utf8(take(&mut data, usize::from(len))?).map_err(|_| damaged())?;
         if path.is_empty()
             || path.contains("..")
             || path.starts_with('/')
@@ -89,7 +94,7 @@ fn unarchive(mut data: &[u8]) -> Result<Vec<File>, String> {
             return Err(format!("invalid path in the setup: {path}"));
         }
         let size = u64::from_le_bytes(take(&mut data, 8)?.try_into().unwrap_or_default());
-        let size = usize::try_from(size).map_err(|_| DAMAGED.to_string())?;
+        let size = usize::try_from(size).map_err(|_| damaged())?;
         files.push(File {
             path,
             data: take(&mut data, size)?,
@@ -178,7 +183,7 @@ fn trailer(exe: &Path) -> Result<Option<(u64, u64)>, String> {
         .and_then(|n| n.checked_add(TRAILER))
         != Some(len)
     {
-        return Err(DAMAGED.into());
+        return Err(damaged());
     }
     Ok(Some((stub_len, packed_len)))
 }
@@ -189,7 +194,7 @@ pub fn read(exe: &Path) -> Result<Option<Payload>, String> {
         return Ok(None);
     };
     let mut file = std::fs::File::open(exe).map_err(|e| e.to_string())?;
-    let mut packed = vec![0u8; usize::try_from(packed_len).map_err(|_| DAMAGED.to_string())?];
+    let mut packed = vec![0u8; usize::try_from(packed_len).map_err(|_| damaged())?];
     file.seek(SeekFrom::Start(stub_len))
         .and_then(|_| file.read_exact(&mut packed))
         .map_err(|e| e.to_string())?;
@@ -198,10 +203,10 @@ pub fn read(exe: &Path) -> Result<Option<Payload>, String> {
         .and_then(|_| file.read_exact(&mut sum))
         .map_err(|e| e.to_string())?;
     if fnv1a(&packed) != u64::from_le_bytes(sum) {
-        return Err(DAMAGED.into());
+        return Err(damaged());
     }
     let raw = miniz_oxide::inflate::decompress_to_vec_with_limit(&packed, MAX_UNPACKED)
-        .map_err(|_| DAMAGED.to_string())?;
+        .map_err(|_| damaged())?;
     Ok(Some(Payload {
         files: unarchive(&raw)?,
         stub_len,
@@ -263,7 +268,7 @@ mod tests {
         let mut broken = packed.clone();
         broken[stub.len() + 10] ^= 0xff;
         std::fs::write(&exe, &broken).unwrap();
-        assert!(read(&exe).unwrap_err().contains("beschädigt"));
+        assert!(read(&exe).unwrap_err().contains("damaged"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

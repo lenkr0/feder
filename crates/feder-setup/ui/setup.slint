@@ -101,6 +101,34 @@ component Progress inherits Rectangle {
     }
 }
 
+// Two small text buttons: English | Deutsch.
+component LanguageSwitch inherits HorizontalLayout {
+    in-out property <int> selected;
+    callback activated(int);
+    spacing: 2px;
+    for name[i] in ["English", "Deutsch"]: Rectangle {
+        height: 26px;
+        width: label.preferred-width + 16px;
+        border-radius: Theme.radius-sm;
+        background: root.selected == i ? Theme.muted : touch.has-hover ? Theme.faint : transparent;
+        label := Text {
+            text: name;
+            font-size: 12px;
+            font-weight: root.selected == i ? 600 : 400;
+            color: root.selected == i ? Theme.text : Theme.subtle;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.selected = i;
+                root.activated(i);
+            }
+        }
+    }
+}
+
 component Logo inherits Rectangle {
     width: 48px;
     height: 48px;
@@ -127,10 +155,13 @@ export component SetupWindow inherits Window {
     in-out property <bool> autostart: true;
     in-out property <bool> start-now: true;
     in-out property <bool> delete-data;
+    // 0 = English, 1 = German.
+    in-out property <int> language;
+    callback language-changed(int);
     in property <float> progress;
     in property <string> status;
     in property <string> error;
-    // "Noch einmal" on the error page.
+    // "Try again" on the error page.
     in property <bool> can-retry: true;
     callback pick-folder();
     callback install();
@@ -141,14 +172,14 @@ export component SetupWindow inherits Window {
     callback window-drag();
     callback window-minimize();
 
-    property <string> heading: root.page == 3 ? "Das hat nicht geklappt"
+    property <string> heading: root.page == 3 ? @tr("That didn't work")
         : root.uninstall
-            ? (root.page == 2 ? "Feder wurde entfernt" : root.page == 1 ? "Feder wird entfernt …" : "Feder entfernen")
+            ? (root.page == 2 ? @tr("Feder was removed") : root.page == 1 ? @tr("Removing Feder …") : @tr("Remove Feder"))
             : root.existing != ""
-                ? (root.page == 2 ? "Feder ist aktualisiert" : root.page == 1 ? "Feder wird aktualisiert …" : "Feder aktualisieren")
-                : (root.page == 2 ? "Feder ist installiert" : root.page == 1 ? "Feder wird installiert …" : "Feder installieren");
+                ? (root.page == 2 ? @tr("Feder was updated") : root.page == 1 ? @tr("Updating Feder …") : @tr("Update Feder"))
+                : (root.page == 2 ? @tr("Feder is installed") : root.page == 1 ? @tr("Installing Feder …") : @tr("Install Feder"));
 
-    title: root.uninstall ? "Feder entfernen" : "Feder Setup";
+    title: root.uninstall ? @tr("Remove Feder") : "Feder Setup";
     icon: @image-url("../../feder-config/ui/feather.svg");
     no-frame: true;
     width: 560px;
@@ -187,6 +218,16 @@ export component SetupWindow inherits Window {
                 Rectangle {
                     horizontal-stretch: 1;
                 }
+                if root.page == 0: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    LanguageSwitch {
+                        selected <=> root.language;
+                        activated(i) => {
+                            root.language-changed(i);
+                        }
+                    }
+                }
                 WindowControls {
                     horizontal-stretch: 0;
                     can-maximize: false;
@@ -224,10 +265,10 @@ export component SetupWindow inherits Window {
                     }
                     Text {
                         text: root.uninstall
-                            ? "Version " + root.existing
+                            ? @tr("Version {}", root.existing)
                             : root.existing != "" && root.existing != root.version
-                                ? "Version " + root.existing + " → " + root.version
-                                : "Version " + root.version + " · nur für dich, ohne Administratorrechte";
+                                ? @tr("Version {} → {}", root.existing, root.version)
+                                : @tr("Version {} · just for you, no admin rights", root.version);
                         font-size: 13px;
                         color: Theme.subtle;
                     }
@@ -240,7 +281,7 @@ export component SetupWindow inherits Window {
                 VerticalLayout {
                     spacing: 6px;
                     Text {
-                        text: "Ordner";
+                        text: @tr("Folder");
                         font-size: 13px;
                         font-weight: 500;
                         color: Theme.text;
@@ -265,7 +306,7 @@ export component SetupWindow inherits Window {
                             }
                         }
                         Button {
-                            text: "Ändern …";
+                            text: @tr("Change …");
                             enabled: root.existing == "";
                             clicked => {
                                 root.pick-folder();
@@ -274,15 +315,15 @@ export component SetupWindow inherits Window {
                     }
                 }
                 Check {
-                    text: "Mit Windows starten (Akkus im Infobereich)";
+                    text: @tr("Start with Windows (batteries in the notification area)");
                     checked <=> root.autostart;
                 }
                 Check {
-                    text: "Verknüpfung auf dem Desktop";
+                    text: @tr("Desktop shortcut");
                     checked <=> root.desktop;
                 }
                 Text {
-                    text: "Feder kommt ins Startmenü und unter „Installierte Apps“. Updates installiert Feder später selbst.";
+                    text: @tr("Feder goes into the Start menu and under “Installed apps”. Later updates install themselves.");
                     font-size: 12px;
                     color: Theme.subtle;
                     wrap: word-wrap;
@@ -293,13 +334,13 @@ export component SetupWindow inherits Window {
             if root.uninstall && root.page == 0: VerticalLayout {
                 spacing: 14px;
                 Text {
-                    text: "Entfernt Feder aus " + root.folder + ", den Eintrag im Startmenü und den Autostart. Was Feder auf deinen Geräten gespeichert hat (DPI, Tasten, Beleuchtung), bleibt dort.";
+                    text: @tr("Removes Feder from {}, its Start menu entry and autostart. What Feder saved on your devices (DPI, buttons, lighting) stays there.", root.folder);
                     font-size: 13px;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
                 Check {
-                    text: "Auch Einstellungen, Sicherungen und Protokolle löschen";
+                    text: @tr("Also delete settings, backups and logs");
                     checked <=> root.delete-data;
                 }
             }
@@ -320,14 +361,14 @@ export component SetupWindow inherits Window {
                 spacing: 14px;
                 Text {
                     text: root.uninstall
-                        ? "Danke, dass du Feder ausprobiert hast."
-                        : "Du findest Feder im Startmenü. Das Federsymbol im Infobereich zeigt die Akkus deiner Geräte.";
+                        ? @tr("Thanks for trying Feder.")
+                        : @tr("You'll find Feder in the Start menu. The feather in the notification area shows your devices' batteries.");
                     font-size: 13px;
                     color: Theme.text;
                     wrap: word-wrap;
                 }
                 if !root.uninstall: Check {
-                    text: "Feder jetzt öffnen";
+                    text: @tr("Open Feder now");
                     checked <=> root.start-now;
                 }
             }
@@ -357,33 +398,33 @@ export component SetupWindow inherits Window {
                 alignment: end;
                 spacing: 8px;
                 if root.page == 0: Button {
-                    text: "Abbrechen";
+                    text: @tr("Cancel");
                     clicked => {
                         root.close();
                     }
                 }
                 if root.page == 0 && !root.uninstall: Button {
-                    text: root.existing != "" ? "Aktualisieren" : "Installieren";
+                    text: root.existing != "" ? @tr("Update") : @tr("Install");
                     primary: true;
                     clicked => {
                         root.install();
                     }
                 }
                 if root.page == 0 && root.uninstall: Button {
-                    text: "Entfernen";
+                    text: @tr("Remove");
                     danger: true;
                     clicked => {
                         root.remove();
                     }
                 }
                 if root.page == 3 && root.can-retry: Button {
-                    text: "Noch einmal";
+                    text: @tr("Try again");
                     clicked => {
                         root.retry();
                     }
                 }
                 if root.page >= 2: Button {
-                    text: root.page == 2 && !root.uninstall ? "Fertig" : "Schließen";
+                    text: root.page == 2 && !root.uninstall ? @tr("Done") : @tr("Close");
                     primary: true;
                     clicked => {
                         root.finish();

@@ -1049,6 +1049,7 @@ dependencies = [
 name = "feder-setup"
 version = "0.1.1"
 dependencies = [
+ "feder-core",
  "feder-win",
  "log",
  "miniz_oxide 0.8.9",

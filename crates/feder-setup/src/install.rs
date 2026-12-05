@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use feder_core::{tr, trf};
 use feder_win::install::{START_TRAY, UNINSTALL_KEY};
 use feder_win::{autostart, coordination, registry};
 
@@ -20,7 +21,13 @@ pub const UNINSTALLER: &str = "uninstall.exe";
 /// Name of the autostart entry; the same as the tray's own switch.
 const AUTOSTART_NAME: &str = "Feder";
 const LINK: &str = "Feder.lnk";
-const DESCRIPTION: &str = "Akkustand und Einstellungen für Mäuse, Tastaturen und Kopfhörer";
+/// Comment of the shortcuts (shown as their tooltip).
+fn description() -> &'static str {
+    tr!(
+        "Battery levels and settings for mice, keyboards and headphones",
+        "Akkustand und Einstellungen für Mäuse, Tastaturen und Kopfhörer"
+    )
+}
 /// Files of an installation besides the payload's exes.
 const OTHER_FILES: &[&str] = &[
     "feder-probe.exe",
@@ -122,7 +129,11 @@ fn wait_writable(file: &Path, timeout: Duration) -> Result<(), String> {
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(_) => {
-                return Err("Feder läuft noch. Bitte das Feder-Fenster schließen und es noch einmal versuchen.".into());
+                return Err(tr!(
+                    "Feder is still running. Please close the Feder window and try again.",
+                    "Feder läuft noch. Bitte das Feder-Fenster schließen und es noch einmal versuchen."
+                )
+                .into());
             }
         }
     }
@@ -137,7 +148,8 @@ fn write_retrying(path: &Path, data: &[u8]) -> Result<(), String> {
                 std::thread::sleep(Duration::from_millis(200));
             }
             Err(e) => {
-                return Err(format!(
+                return Err(trf!(
+                    "Cannot write {}: {e}",
                     "{} lässt sich nicht schreiben: {e}",
                     path.display()
                 ));
@@ -164,7 +176,14 @@ pub fn wait_for_window_closed(report: Report) {
     if !coordination::config_window_open() {
         return;
     }
-    report(0.01, "Warten, bis sich das Feder-Fenster schließt …".into());
+    report(
+        0.01,
+        tr!(
+            "Waiting for the Feder window to close …",
+            "Warten, bis sich das Feder-Fenster schließt …"
+        )
+        .into(),
+    );
     let started = Instant::now();
     while coordination::config_window_open() && started.elapsed() < Duration::from_secs(20) {
         std::thread::sleep(Duration::from_millis(100));
@@ -174,7 +193,7 @@ pub fn wait_for_window_closed(report: Report) {
 /// Updates the portable copy in `dir`: replaces its program files and
 /// registers nothing (no shortcuts, no uninstaller, autostart untouched).
 pub fn update_portable(payload: &Payload, dir: &Path, report: Report) -> Result<(), String> {
-    report(0.02, "Feder wird beendet …".into());
+    report(0.02, tr!("Closing Feder …", "Feder wird beendet …").into());
     quit_running(dir)?;
     // The icon is only for the shortcuts of an installation.
     let files: Vec<_> = payload.files.iter().filter(|f| f.path != ICON).collect();
@@ -187,12 +206,12 @@ pub fn update_portable(payload: &Payload, dir: &Path, report: Report) -> Result<
     for file in files {
         report(
             0.05 + 0.9 * done as f32 / total,
-            format!("{} wird ersetzt …", file.path),
+            trf!("Replacing {} …", "{} wird ersetzt …", file.path),
         );
         write_retrying(&dir.join(&file.path), &file.data)?;
         done += file.data.len() as u64;
     }
-    report(1.0, "Fertig".into());
+    report(1.0, tr!("Done", "Fertig").into());
     Ok(())
 }
 
@@ -206,41 +225,73 @@ pub fn install(
     report: Report,
 ) -> Result<(), String> {
     let dir = &opts.dir;
-    report(0.02, "Feder wird beendet …".into());
+    report(0.02, tr!("Closing Feder …", "Feder wird beendet …").into());
     quit_running(dir)?;
 
-    std::fs::create_dir_all(dir)
-        .map_err(|e| format!("Der Ordner {} lässt sich nicht anlegen: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| {
+        trf!(
+            "Cannot create the folder {}: {e}",
+            "Der Ordner {} lässt sich nicht anlegen: {e}",
+            dir.display()
+        )
+    })?;
     let total = payload.total_size().max(1) as f32;
     let mut done = 0u64;
     for file in &payload.files {
         report(
             0.05 + 0.75 * done as f32 / total,
-            format!("{} wird kopiert …", file.path),
+            trf!("Copying {} …", "{} wird kopiert …", file.path),
         );
         write_retrying(&dir.join(&file.path), &file.data)?;
         done += file.data.len() as u64;
     }
 
-    report(0.84, "Deinstallation wird eingerichtet …".into());
+    report(
+        0.84,
+        tr!(
+            "Setting up the uninstaller …",
+            "Deinstallation wird eingerichtet …"
+        )
+        .into(),
+    );
     write_retrying(&dir.join(UNINSTALLER), stub)?;
 
-    report(0.9, "Feder kommt ins Startmenü …".into());
+    report(
+        0.9,
+        tr!(
+            "Adding Feder to the Start menu …",
+            "Feder kommt ins Startmenü …"
+        )
+        .into(),
+    );
     let (config, icon) = (dir.join(CONFIG), dir.join(ICON));
     if let Some(link) = start_menu_link() {
-        win::create_shortcut(&link, &config, START_TRAY, &icon, DESCRIPTION)
-            .map_err(|e| format!("Der Startmenü-Eintrag ließ sich nicht anlegen: {e}"))?;
+        win::create_shortcut(&link, &config, START_TRAY, &icon, description()).map_err(|e| {
+            trf!(
+                "Cannot create the Start menu entry: {e}",
+                "Der Startmenü-Eintrag ließ sich nicht anlegen: {e}"
+            )
+        })?;
     }
     if let Some(link) = desktop_link() {
         if opts.desktop {
-            win::create_shortcut(&link, &config, START_TRAY, &icon, DESCRIPTION)
-                .map_err(|e| format!("Die Desktop-Verknüpfung ließ sich nicht anlegen: {e}"))?;
+            win::create_shortcut(&link, &config, START_TRAY, &icon, description()).map_err(
+                |e| {
+                    trf!(
+                        "Cannot create the desktop shortcut: {e}",
+                        "Die Desktop-Verknüpfung ließ sich nicht anlegen: {e}"
+                    )
+                },
+            )?;
         } else {
             let _ = std::fs::remove_file(&link);
         }
     }
 
-    report(0.95, "Feder wird eingetragen …".into());
+    report(
+        0.95,
+        tr!("Registering Feder …", "Feder wird eingetragen …").into(),
+    );
     let uninstaller = dir.join(UNINSTALLER);
     let strings = [
         ("DisplayName", "Feder".to_owned()),
@@ -271,7 +322,7 @@ pub fn install(
     } else if autostart::is_enabled(AUTOSTART_NAME, &tray) {
         autostart::disable(AUTOSTART_NAME).map_err(|e| e.to_string())?;
     }
-    report(1.0, "Fertig".into());
+    report(1.0, tr!("Done", "Fertig").into());
     Ok(())
 }
 
@@ -283,15 +334,20 @@ pub fn uninstall(
     keep_self: bool,
     report: Report,
 ) -> Result<(), String> {
-    report(0.05, "Feder wird beendet …".into());
+    report(0.05, tr!("Closing Feder …", "Feder wird beendet …").into());
     quit_running(dir)?;
 
     report(0.3, "Dateien werden entfernt …".into());
     for name in [TRAY, CONFIG] {
         let file = dir.join(name);
         if file.exists() {
-            std::fs::remove_file(&file)
-                .map_err(|e| format!("{} lässt sich nicht löschen: {e}", file.display()))?;
+            std::fs::remove_file(&file).map_err(|e| {
+                trf!(
+                    "Cannot delete {}: {e}",
+                    "{} lässt sich nicht löschen: {e}",
+                    file.display()
+                )
+            })?;
         }
     }
     for name in OTHER_FILES {
@@ -301,7 +357,14 @@ pub fn uninstall(
         let _ = std::fs::remove_file(dir.join(UNINSTALLER));
     }
 
-    report(0.6, "Verknüpfungen und Einträge werden entfernt …".into());
+    report(
+        0.6,
+        tr!(
+            "Removing shortcuts and entries …",
+            "Verknüpfungen und Einträge werden entfernt …"
+        )
+        .into(),
+    );
     for link in [start_menu_link(), desktop_link()].into_iter().flatten() {
         let _ = std::fs::remove_file(link);
     }
@@ -313,7 +376,11 @@ pub fn uninstall(
     if delete_data {
         report(
             0.8,
-            "Einstellungen und Sicherungen werden gelöscht …".into(),
+            tr!(
+                "Deleting settings and backups …",
+                "Einstellungen und Sicherungen werden gelöscht …"
+            )
+            .into(),
         );
         for data in [feder_win::paths::config_dir(), feder_win::paths::data_dir()]
             .into_iter()
@@ -324,7 +391,7 @@ pub fn uninstall(
     }
     // Remove the folder if it is empty; foreign files stay.
     let _ = std::fs::remove_dir(dir);
-    report(1.0, "Fertig".into());
+    report(1.0, tr!("Done", "Fertig").into());
     Ok(())
 }
 
