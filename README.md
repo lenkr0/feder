@@ -9,6 +9,7 @@ them, as a lean alternative to Logitech G HUB, Logi Options+ and Razer Synapse.
 - **Tiny:** the background process uses about 1 MB of RAM and no CPU while idle.
 - **No admin rights:** a small setup installs Feder for your user only (Start
   menu, *Installed apps*), or unpack the portable ZIP anywhere.
+- **English and German:** chosen in the setup or the settings.
 - **Honest:** reads freely, but never writes to a device without showing you
   exactly what will change, and keeps a backup so you can go back.
 

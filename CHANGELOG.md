@@ -6,6 +6,22 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- English and German: Feder speaks English by default; German can be
+  chosen in the setup and on the settings page (the window switches at once,
+  the tray follows). The setting is `language = "en" | "de"` in
+  `settings.toml`; the old value `auto` counts as English.
+- Bluetooth headphones appear in the configuration window too (battery
+  only, read from Windows; their settings follow in phase 9).
+
+### Changed
+
+- New tray icons in the look of the configuration window: Inter digits,
+  a rounded level bar and the window's colours; the feather of the window
+  when no device is connected.
+- The title bar text and the feather have the same height.
+
 ## [0.1.1] - 2026-12-05
 
 ### Added

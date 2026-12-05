@@ -123,6 +123,11 @@ cargo test --workspace
 - Semantic Versioning, `CHANGELOG.md`, kleine und verständliche Commits.
 - Sprache: mit dem Nutzer Deutsch; Code, Kommentare, Commit-Messages und Issues auf Englisch;
   README zweisprachig.
+- **Oberfläche zweisprachig**, Englisch ist Standard, Deutsch wählbar (Setup, Einstellungen).
+  Jeder neue sichtbare Text kommt in beiden Sprachen: in `.slint` englisch mit `@tr("…")` und
+  deutsch in `translations/de/LC_MESSAGES/<crate>.po` (ein Test prüft, dass nichts fehlt), im
+  Rust-Code mit `feder_core::tr!("English", "Deutsch")` bzw. `trf!` für Formatierungen. Der Tray
+  hat seine Texte in `strings.rs`.
 
 ## Vorgehen in Phasen
 

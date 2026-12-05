@@ -11,6 +11,7 @@ und Razer Synapse.
 - **Ohne Admin-Rechte:** Ein kleines Setup installiert Feder nur für deinen
   Benutzer (Startmenü, *Installierte Apps*), oder du entpackst das portable ZIP
   an einen beliebigen Ort.
+- **Englisch und Deutsch:** wählbar im Setup oder in den Einstellungen.
 - **Ehrlich:** Lesen ist frei, aber Feder schreibt nie auf ein Gerät, ohne dir
   vorher genau zu zeigen, was sich ändert – und legt ein Backup an, damit du
   zurück kannst.
