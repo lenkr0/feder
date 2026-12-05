@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use feder_core::button::{Action, ButtonAssign, ButtonInfo};
 use feder_core::{Capability, Connection, DeviceKind as CoreKind, LayoutSource};
+use feder_core::{tr, trf};
 use feder_win::watch::HidWatcher;
 use slint::{Color, ComponentHandle, Model, SharedString, Timer, TimerMode};
 
@@ -390,10 +391,13 @@ pub fn start(app: &AppWindow) -> (Sender<Command>, std::thread::JoinHandle<()>) 
             .name("file dialog".into())
             .spawn(move || {
                 let path = feder_win::dialog::open_file(
-                    "VIA-Definition öffnen",
+                    tr!("Open VIA definition", "VIA-Definition öffnen"),
                     &[
-                        ("VIA-Definition (*.json)", "*.json"),
-                        ("Alle Dateien", "*.*"),
+                        (
+                            tr!("VIA definition (*.json)", "VIA-Definition (*.json)"),
+                            "*.json",
+                        ),
+                        (tr!("All files", "Alle Dateien"), "*.*"),
                     ],
                 );
                 let _ = slint::invoke_from_event_loop(move || {
@@ -524,7 +528,7 @@ fn show_keymap(app: &AppWindow) {
         let code = e.edits[i];
         let base = cap.label(code_at(&e.original, 0, key.row, key.col), false);
         let layer = cap.layer_name(e.layer);
-        app.set_keymap_title(format!("Taste „{base}“ · {layer}").into());
+        app.set_keymap_title(trf!("Key “{base}” · {layer}", "Taste „{base}“ · {layer}").into());
         app.set_keymap_current(cap.label(code, false).into());
         app.set_keymap_locked(cap.locked(e.original[i]));
         let (kind, choice) = keymap::kind_and_choice(code, cap.version);
@@ -643,7 +647,10 @@ fn on_event(app: &AppWindow, event: Event) {
             show_device(app, selected());
             show_message(
                 app,
-                "Das Gerät hat diese Werte schon; es gibt nichts zu schreiben.",
+                tr!(
+                    "The device already has these values; there is nothing to write.",
+                    "Das Gerät hat diese Werte schon; es gibt nichts zu schreiben."
+                ),
                 Tone::Info,
             );
         }
@@ -692,6 +699,20 @@ fn on_event(app: &AppWindow, event: Event) {
             app.set_dialog_open(false);
             show_message(app, &message, Tone::Error);
         }
+    }
+}
+
+/// After a language switch: the device list and the shown page in the new
+/// language. A page with changes not yet applied keeps them.
+pub fn retranslate(app: &AppWindow) {
+    let items: Vec<DeviceItem> =
+        STATE.with(|s| s.borrow().devices.iter().map(device_item).collect());
+    if items.is_empty() {
+        return;
+    }
+    app.set_devices(model(items));
+    if !app.get_dirty() && !app.get_busy() {
+        show_device(app, selected());
     }
 }
 
@@ -783,7 +804,8 @@ fn show_device(app: &AppWindow, index: usize) {
                 app.set_cards(model(Vec::new()));
                 show_message(
                     app,
-                    &format!(
+                    &trf!(
+                        "The values could not be read ({e}). Move wireless devices briefly or press a key, then open Feder again.",
                         "Die Werte ließen sich nicht lesen ({e}). Funkgeräte kurz bewegen oder eine Taste drücken und Feder neu öffnen."
                     ),
                     Tone::Warning,
@@ -927,19 +949,23 @@ fn edit_stages(app: &AppWindow, add: bool) {
 
 fn device_item(d: &DeviceView) -> DeviceItem {
     let kind_label = match d.kind {
-        CoreKind::Mouse => "Maus",
-        CoreKind::Keyboard => "Tastatur",
-        CoreKind::Headset => "Kopfhörer",
-        CoreKind::Other => "Gerät",
+        CoreKind::Mouse => tr!("Mouse", "Maus"),
+        CoreKind::Keyboard => tr!("Keyboard", "Tastatur"),
+        CoreKind::Headset => tr!("Headphones", "Kopfhörer"),
+        CoreKind::Other => tr!("Device", "Gerät"),
     };
     let connection = match d.connection {
-        Connection::Usb => "USB-Kabel",
-        Connection::Receiver => "Funkempfänger",
+        Connection::Usb => tr!("USB cable", "USB-Kabel"),
+        Connection::Receiver => tr!("Wireless receiver", "Funkempfänger"),
         Connection::Bluetooth => "Bluetooth",
-        Connection::Virtual => "Simuliert",
+        Connection::Virtual => tr!("Simulated", "Simuliert"),
     };
     let percent = d.battery.and_then(|b| b.percent).unwrap_or(0);
-    let state = if d.asleep { " · schläft" } else { "" };
+    let state = if d.asleep {
+        tr!(" · asleep", " · schläft")
+    } else {
+        ""
+    };
     DeviceItem {
         name: d.name.as_str().into(),
         detail: format!("{kind_label} · {connection}{state}").into(),
@@ -1001,20 +1027,26 @@ fn cards(d: &DeviceView) -> Vec<Card> {
     let mut cards = capability_cards(d);
     if let Some(layout) = d.layout {
         let subtitle = match layout.source {
-            LayoutSource::Missing => {
+            LayoutSource::Missing => tr!(
+                "Feder doesn't have a layout for this keyboard yet. Load the manufacturer's VIA definition (JSON file) and Feder will show the key assignment and lighting.",
                 "Feder kennt für diese Tastatur noch kein Layout. Lade die VIA-Definition (JSON-Datei) des Herstellers, dann zeigt Feder Tastenbelegung und Beleuchtung."
-            }
-            LayoutSource::Builtin => {
+            ),
+            LayoutSource::Builtin => tr!(
+                "Feder comes with its own layout for this keyboard. The manufacturer's VIA definition (JSON file) replaces it, e.g. if your keyboard looks different.",
                 "Feder bringt ein eigenes Layout für diese Tastatur mit. Eine VIA-Definition (JSON-Datei) des Herstellers ersetzt es, z. B. wenn deine Tastatur anders aussieht."
-            }
-            LayoutSource::Imported if layout.builtin => {
+            ),
+            LayoutSource::Imported if layout.builtin => tr!(
+                "The layout comes from an imported VIA definition. “Remove” restores Feder's own layout.",
                 "Das Layout kommt aus einer importierten VIA-Definition. „Entfernen“ stellt Feders eigenes Layout wieder her."
-            }
-            LayoutSource::Imported => "Das Layout kommt aus einer importierten VIA-Definition.",
+            ),
+            LayoutSource::Imported => tr!(
+                "The layout comes from an imported VIA definition.",
+                "Das Layout kommt aus einer importierten VIA-Definition."
+            ),
         };
         cards.push(Card {
             kind: CardKind::Layout,
-            title: "VIA-Definition".into(),
+            title: tr!("VIA definition", "VIA-Definition").into(),
             subtitle: subtitle.into(),
             // 0 missing, 1 Feder's own, 2 imported.
             selected: match layout.source {
@@ -1039,8 +1071,12 @@ fn capability_cards(d: &DeviceView) -> Vec<Card> {
                 max_stages,
             } => Some(Card {
                 kind: CardKind::Dpi,
-                title: "Empfindlichkeit".into(),
-                subtitle: "DPI-Stufen, zwischen denen die DPI-Taste wechselt. Die markierte Stufe ist aktiv.".into(),
+                title: tr!("Sensitivity", "Empfindlichkeit").into(),
+                subtitle: tr!(
+                    "DPI stages the DPI button switches between. The highlighted stage is active.",
+                    "DPI-Stufen, zwischen denen die DPI-Taste wechselt. Die markierte Stufe ist aktiv."
+                )
+                .into(),
                 minimum: *min as f32,
                 maximum: *max as f32,
                 step: *step as f32,
@@ -1061,23 +1097,35 @@ fn capability_cards(d: &DeviceView) -> Vec<Card> {
                 let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
                 Some(Card {
                     kind: CardKind::Polling,
-                    title: "Abfragerate".into(),
-                    subtitle: "Wie oft die Maus ihre Position meldet".into(),
+                    title: tr!("Polling rate", "Abfragerate").into(),
+                    subtitle: tr!(
+                        "How often the mouse reports its position",
+                        "Wie oft die Maus ihre Position meldet"
+                    )
+                    .into(),
                     options: texts(&refs),
                     ..Default::default()
                 })
             }
             Capability::ButtonRemap { .. } => Some(Card {
                 kind: CardKind::Buttons,
-                title: "Tasten".into(),
-                subtitle: "Belegung im Speicher der Maus; gilt auch ohne Feder und an anderen PCs".into(),
+                title: tr!("Buttons", "Tasten").into(),
+                subtitle: tr!(
+                    "Assignment stored in the mouse; it also works without Feder and on other PCs",
+                    "Belegung im Speicher der Maus; gilt auch ohne Feder und an anderen PCs"
+                )
+                .into(),
                 ..Default::default()
             }),
             Capability::Backlight { levels } => Some(Card {
                 kind: CardKind::Backlight,
-                title: "Tastaturbeleuchtung".into(),
-                subtitle: "Automatisch nach Umgebungslicht oder eine feste Helligkeit; die Tastatur speichert die Einstellung selbst".into(),
-                options: texts(&view::BACKLIGHT_MODES),
+                title: tr!("Keyboard backlight", "Tastaturbeleuchtung").into(),
+                subtitle: tr!(
+                    "Automatic based on ambient light, or a fixed brightness; the keyboard stores the setting itself",
+                    "Automatisch nach Umgebungslicht oder eine feste Helligkeit; die Tastatur speichert die Einstellung selbst"
+                )
+                .into(),
+                options: texts(&view::backlight_modes()),
                 minimum: 1.0,
                 maximum: f32::from(*levels),
                 ..Default::default()
@@ -1090,8 +1138,12 @@ fn capability_cards(d: &DeviceView) -> Vec<Card> {
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
                 Some(Card {
                     kind: CardKind::Rgb,
-                    title: "Beleuchtung".into(),
-                    subtitle: "Effekt, Farbe, Helligkeit und Tempo; die Tastatur speichert sie selbst".into(),
+                    title: tr!("Lighting", "Beleuchtung").into(),
+                    subtitle: tr!(
+                        "Effect, colour, brightness and speed; the keyboard stores them itself",
+                        "Effekt, Farbe, Helligkeit und Tempo; die Tastatur speichert sie selbst"
+                    )
+                    .into(),
                     options: texts(&refs),
                     maximum: f32::from(*max_brightness),
                     colors: model(rgb_palette(d)),
@@ -1100,25 +1152,37 @@ fn capability_cards(d: &DeviceView) -> Vec<Card> {
             }
             Capability::Keymap { .. } => Some(Card {
                 kind: CardKind::Keymap,
-                title: "Tastenbelegung".into(),
-                subtitle: "Klick auf eine Taste, um sie neu zu belegen. Die Tastatur speichert die Belegung selbst; sie gilt auch ohne Feder.".into(),
+                title: tr!("Key assignment", "Tastenbelegung").into(),
+                subtitle: tr!(
+                    "Click a key to reassign it. The keyboard stores the assignment itself; it also works without Feder.",
+                    "Klick auf eine Taste, um sie neu zu belegen. Die Tastatur speichert die Belegung selbst; sie gilt auch ohne Feder."
+                )
+                .into(),
                 ..Default::default()
             }),
             Capability::FnLock => Some(Card {
                 kind: CardKind::Fnlock,
-                title: "Sonderfunktionen auf F1–F12".into(),
-                subtitle: "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus (Medien, Helligkeit …), mit Fn kommen F1–F12 (Werkseinstellung). Gilt für den aktuellen Easy-Switch-Kanal; Fn+Esc schaltet an der Tastatur um.".into(),
+                title: tr!("Special functions on F1–F12", "Sonderfunktionen auf F1–F12").into(),
+                subtitle: tr!(
+                    "On: without Fn, the F keys trigger the functions printed on them (media, brightness …); with Fn you get F1–F12 (factory setting). Applies to the current Easy-Switch channel; Fn+Esc toggles it on the keyboard.",
+                    "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus (Medien, Helligkeit …), mit Fn kommen F1–F12 (Werkseinstellung). Gilt für den aktuellen Easy-Switch-Kanal; Fn+Esc schaltet an der Tastatur um."
+                )
+                .into(),
                 ..Default::default()
             }),
             Capability::Lighting { zones } => {
                 let names: Vec<&str> = zones.iter().map(|z| view::zone_label(&z.name)).collect();
                 Some(Card {
                     kind: CardKind::Lighting,
-                    title: "Beleuchtung".into(),
-                    subtitle: "Effekt, Farbe und Helligkeit je Zone; die Maus speichert sie selbst".into(),
+                    title: tr!("Lighting", "Beleuchtung").into(),
+                    subtitle: tr!(
+                        "Effect, colour and brightness per zone; the mouse stores them itself",
+                        "Effekt, Farbe und Helligkeit je Zone; die Maus speichert sie selbst"
+                    )
+                    .into(),
                     labels: texts(&names),
                     values: model(zones.iter().map(|z| if z.rgb { 1.0 } else { 0.0 }).collect()),
-                    options: texts(&view::EFFECTS),
+                    options: texts(&view::effects()),
                     colors: model(palette(d)),
                     ..Default::default()
                 })

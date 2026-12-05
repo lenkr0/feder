@@ -1,8 +1,8 @@
-//! Design probe (`feder-config --demo`): pages generated from the
+//! Design preview (`feder-config --demo`): pages generated from the
 //! capabilities of the simulated demo devices. Nothing talks to hardware.
 
 use feder_core::mock::{self, MockSpec};
-use feder_core::{Capability, Connection, DeviceKind as CoreKind, NoiseMode};
+use feder_core::{Capability, Connection, DeviceKind as CoreKind, NoiseMode, tr, trf};
 use slint::{Color, ComponentHandle, Model};
 
 use crate::ui::{AppWindow, ButtonItem, Card, CardKind, DeviceItem, DeviceKind};
@@ -67,7 +67,7 @@ fn show_page(app: &AppWindow, cards: &[Card]) {
                 .iter()
                 .enumerate()
                 .map(|(i, label)| ButtonItem {
-                    name: format!("Seitentaste {}", i + 1).into(),
+                    name: trf!("Side button {}", "Seitentaste {}", i + 1).into(),
                     action: label,
                     locked: false,
                     changed: false,
@@ -88,16 +88,16 @@ fn device_item(spec: &MockSpec) -> DeviceItem {
         CoreKind::Headset | CoreKind::Other => DeviceKind::Headset,
     };
     let kind_label = match spec.kind {
-        CoreKind::Mouse => "Maus",
-        CoreKind::Keyboard => "Tastatur",
-        CoreKind::Headset => "Kopfhörer",
-        CoreKind::Other => "Gerät",
+        CoreKind::Mouse => tr!("Mouse", "Maus"),
+        CoreKind::Keyboard => tr!("Keyboard", "Tastatur"),
+        CoreKind::Headset => tr!("Headphones", "Kopfhörer"),
+        CoreKind::Other => tr!("Device", "Gerät"),
     };
     let connection = match spec.connection {
-        Connection::Usb => "USB-Kabel",
-        Connection::Receiver => "Funkempfänger",
+        Connection::Usb => tr!("USB cable", "USB-Kabel"),
+        Connection::Receiver => tr!("Wireless receiver", "Funkempfänger"),
         Connection::Bluetooth => "Bluetooth",
-        Connection::Virtual => "Simuliert",
+        Connection::Virtual => tr!("Simulated", "Simuliert"),
     };
     let (percent, charging) = spec
         .battery
@@ -143,8 +143,11 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                     step: *step as f32,
                     ..card(
                         CardKind::Dpi,
-                        "Empfindlichkeit",
-                        "DPI-Stufen, zwischen denen die DPI-Taste wechselt",
+                        tr!("Sensitivity", "Empfindlichkeit"),
+                        tr!(
+                            "DPI stages the DPI button cycles through",
+                            "DPI-Stufen, zwischen denen die DPI-Taste wechselt"
+                        ),
                     )
                 },
                 Capability::PollingRate { rates_hz } => {
@@ -164,8 +167,11 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                         selected: rates_hz.iter().position(|r| *r == 1000).unwrap_or(0) as i32,
                         ..card(
                             CardKind::Polling,
-                            "Abfragerate",
-                            "Wie oft die Maus ihre Position meldet",
+                            tr!("Polling rate", "Abfragerate"),
+                            tr!(
+                                "How often the mouse reports its position",
+                                "Wie oft die Maus ihre Position meldet"
+                            ),
                         )
                     }
                 }
@@ -185,64 +191,91 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                                 .map(|&[r, g, b]| Color::from_rgb_u8(r, g, b))
                                 .collect(),
                         ),
-                        options: texts(&view::EFFECTS),
+                        options: texts(&view::effects()),
                         ..card(
                             CardKind::Lighting,
-                            "Beleuchtung",
-                            "Effekt, Farbe und Helligkeit je Zone",
+                            tr!("Lighting", "Beleuchtung"),
+                            tr!(
+                                "Effect, colour and brightness per zone",
+                                "Effekt, Farbe und Helligkeit je Zone"
+                            ),
                         )
                     }
                 }
                 Capability::ButtonRemap { .. } => Card {
                     labels: texts(&[
-                        "1", "2", "3", "4", "5", "6", "Strg + 1", "Strg + 2", "Strg + 3", "F1",
-                        "F2", "Sprint",
+                        "1",
+                        "2",
+                        "3",
+                        "4",
+                        "5",
+                        "6",
+                        tr!("Ctrl + 1", "Strg + 1"),
+                        tr!("Ctrl + 2", "Strg + 2"),
+                        tr!("Ctrl + 3", "Strg + 3"),
+                        "F1",
+                        "F2",
+                        "Sprint",
                     ]),
                     options: texts(&["Normal", "HyperShift"]),
                     ..card(
                         CardKind::Buttons,
-                        "Seitentasten",
-                        "12 Tasten, gespeichert im Onboard-Profil der Maus",
+                        tr!("Side buttons", "Seitentasten"),
+                        tr!(
+                            "12 buttons, stored in the mouse's onboard profile",
+                            "12 Tasten, gespeichert im Onboard-Profil der Maus"
+                        ),
                     )
                 },
                 Capability::OnboardProfiles { count } => {
-                    let labels: Vec<String> = (1..=*count).map(|i| format!("Profil {i}")).collect();
+                    let labels: Vec<String> = (1..=*count)
+                        .map(|i| trf!("Profile {i}", "Profil {i}"))
+                        .collect();
                     let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
                     Card {
                         options: texts(&refs),
                         ..card(
                             CardKind::Profiles,
-                            "Onboard-Profil",
-                            "Im Gerät gespeichert, funktioniert auch ohne Feder",
+                            tr!("Onboard profile", "Onboard-Profil"),
+                            tr!(
+                                "Stored on the device, works without Feder too",
+                                "Im Gerät gespeichert, funktioniert auch ohne Feder"
+                            ),
                         )
                     }
                 }
                 Capability::Backlight { levels } => Card {
-                    options: texts(&view::BACKLIGHT_MODES),
+                    options: texts(&view::backlight_modes()),
                     minimum: 1.0,
                     maximum: f32::from(*levels),
                     ..card(
                         CardKind::Backlight,
-                        "Tastaturbeleuchtung",
-                        "Automatisch nach Umgebungslicht oder eine feste Helligkeit",
+                        tr!("Keyboard backlight", "Tastaturbeleuchtung"),
+                        tr!(
+                            "Automatic from ambient light, or a fixed brightness",
+                            "Automatisch nach Umgebungslicht oder eine feste Helligkeit"
+                        ),
                     )
                 },
                 Capability::FnLock => Card {
                     value: 1.0,
                     ..card(
                         CardKind::Fnlock,
-                        "Sonderfunktionen auf F1–F12",
-                        "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus",
+                        tr!("Special functions on F1–F12", "Sonderfunktionen auf F1–F12"),
+                        tr!(
+                            "On: the F keys trigger the printed functions without Fn",
+                            "An: Die F-Tasten lösen ohne Fn die aufgedruckten Funktionen aus"
+                        ),
                     )
                 },
                 Capability::NoiseControl { modes } => {
                     let labels: Vec<&str> = modes
                         .iter()
                         .map(|m| match m {
-                            NoiseMode::Off => "Aus",
+                            NoiseMode::Off => tr!("Off", "Aus"),
                             NoiseMode::Anc => "ANC",
-                            NoiseMode::AdaptiveAnc => "Adaptiv",
-                            NoiseMode::Transparency => "Transparenz",
+                            NoiseMode::AdaptiveAnc => tr!("Adaptive", "Adaptiv"),
+                            NoiseMode::Transparency => tr!("Transparency", "Transparenz"),
                             NoiseMode::WindReduction => "Wind",
                         })
                         .collect();
@@ -251,8 +284,11 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                         selected: 1,
                         ..card(
                             CardKind::Noise,
-                            "Geräuschunterdrückung",
-                            "Aktive Geräuschunterdrückung und Umgebungsmodus",
+                            tr!("Noise cancelling", "Geräuschunterdrückung"),
+                            tr!(
+                                "Active noise cancelling and ambient mode",
+                                "Aktive Geräuschunterdrückung und Umgebungsmodus"
+                            ),
                         )
                     }
                 }
@@ -279,30 +315,37 @@ fn cards_for(capabilities: &[Capability]) -> Vec<Card> {
                         minimum: f32::from(*min_db),
                         maximum: f32::from(*max_db),
                         step: 0.5,
-                        ..card(CardKind::Equalizer, "Equalizer", "10 Bänder, ±6 dB")
+                        ..card(
+                            CardKind::Equalizer,
+                            "Equalizer",
+                            tr!("10 bands, ±6 dB", "10 Bänder, ±6 dB"),
+                        )
                     }
                 }
                 Capability::Gestures => Card {
                     labels: texts(&[
-                        "Einmal tippen",
-                        "Zweimal tippen",
-                        "Dreimal tippen",
-                        "Lang drücken",
+                        tr!("Single tap", "Einmal tippen"),
+                        tr!("Double tap", "Zweimal tippen"),
+                        tr!("Triple tap", "Dreimal tippen"),
+                        tr!("Long press", "Lang drücken"),
                     ]),
                     options: texts(&[
                         "Play/Pause",
                         "Play/Pause",
-                        "Lauter",
-                        "Nächster Titel",
-                        "Sprachassistent",
-                        "Spielmodus",
-                        "ANC wechseln",
-                        "ANC wechseln",
+                        tr!("Volume up", "Lauter"),
+                        tr!("Next track", "Nächster Titel"),
+                        tr!("Voice assistant", "Sprachassistent"),
+                        tr!("Game mode", "Spielmodus"),
+                        tr!("Switch ANC", "ANC wechseln"),
+                        tr!("Switch ANC", "ANC wechseln"),
                     ]),
                     ..card(
                         CardKind::Gestures,
-                        "Touch-Gesten",
-                        "Aktion je Ohrhörer und Geste",
+                        tr!("Touch gestures", "Touch-Gesten"),
+                        tr!(
+                            "Action per earbud and gesture",
+                            "Aktion je Ohrhörer und Geste"
+                        ),
                     )
                 },
                 Capability::Keymap { .. } | Capability::RgbMatrix { .. } => return None,

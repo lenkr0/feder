@@ -80,7 +80,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
     select_backend()?;
     let app = AppWindow::new()?;
-    prefs::start(&app, scheme);
+    prefs::start(&app, scheme, retranslate);
     let args: Vec<String> = std::env::args().collect();
     updates::start(&app, demo, &args);
     app.set_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
@@ -142,6 +142,17 @@ fn start_tray() {
         Ok(_) => log::info!("started {}", tray.display()),
         Err(e) => log::warn!("cannot start {}: {e}", tray.display()),
     }
+}
+
+/// After a language switch: renews the texts the Rust side put into the
+/// window (the window's own texts follow by themselves).
+fn retranslate(app: &AppWindow) {
+    if app.get_demo() {
+        demo::show(app);
+    } else {
+        controller::retranslate(app);
+    }
+    updates::retranslate(app);
 }
 
 /// The software renderer on winit with a frameless window that keeps the

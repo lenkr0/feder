@@ -1,0 +1,262 @@
+# German texts of the configuration window (msgid: English source text).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Now: {}"
+msgstr "Jetzt: {}"
+
+msgid "Level {} of {}"
+msgstr "Stufe {} von {}"
+
+msgid "Hide sent bytes"
+msgstr "Gesendete Bytes ausblenden"
+
+msgid "Show sent bytes ({n} report)"
+msgid_plural "Show sent bytes ({n} reports)"
+msgstr[0] "Gesendete Bytes anzeigen ({n} Report)"
+msgstr[1] "Gesendete Bytes anzeigen ({n} Reports)"
+
+msgid "Install Feder {}"
+msgstr "Feder {} installieren"
+
+msgid "Feder {} · a lean device manager for Windows · GPL-3.0-or-later"
+msgstr "Feder {} · ein schlanker Geräte-Manager für Windows · GPL-3.0-or-later"
+
+msgid "Update {}"
+msgstr "Update {}"
+
+msgid "Battery"
+msgstr "Akku"
+
+msgid "Charging"
+msgstr "Wird geladen"
+
+msgid "Battery low – charge soon"
+msgstr "Akku schwach – bald aufladen"
+
+msgid "On battery"
+msgstr "Im Akkubetrieb"
+
+msgid "+ Stage"
+msgstr "+ Stufe"
+
+msgid "− Stage"
+msgstr "− Stufe"
+
+msgid "Custom colour"
+msgstr "Eigene Farbe"
+
+msgid "Effect"
+msgstr "Effekt"
+
+msgid "Colour"
+msgstr "Farbe"
+
+msgid "Brightness"
+msgstr "Helligkeit"
+
+msgid "Speed"
+msgstr "Tempo"
+
+msgid "Press the key(s) now …"
+msgstr "Taste(n) jetzt drücken …"
+
+msgid "Click and press a key"
+msgstr "Klicken und Taste drücken"
+
+msgid "Side buttons as in Normal, with"
+msgstr "Seitentasten wie Normal, mit"
+
+msgid "+ Ctrl"
+msgstr "+ Strg"
+
+msgid "+ Shift"
+msgstr "+ Umschalt"
+
+msgid "+ Alt"
+msgstr "+ Alt"
+
+msgid "Locked: Feder never changes the left mouse button, so the mouse always stays usable."
+msgstr "Gesperrt: Die linke Maustaste ändert Feder nie, damit die Maus immer bedienbar bleibt."
+
+msgid "Key"
+msgstr "Taste"
+
+msgid "Mouse button"
+msgstr "Maustaste"
+
+msgid "Media"
+msgstr "Medien"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Right click"
+msgstr "Rechtsklick"
+
+msgid "Wheel click"
+msgstr "Mausrad-Klick"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Forward"
+msgstr "Vor"
+
+msgid "Wheel up"
+msgstr "Rad hoch"
+
+msgid "Wheel down"
+msgstr "Rad runter"
+
+msgid "DPI up"
+msgstr "DPI hoch"
+
+msgid "DPI down"
+msgstr "DPI runter"
+
+msgid "Cycle DPI stage"
+msgstr "DPI-Stufe wechseln"
+
+msgid "Next"
+msgstr "Nächster"
+
+msgid "Previous"
+msgstr "Vorheriger"
+
+msgid "Volume up"
+msgstr "Lauter"
+
+msgid "Volume down"
+msgstr "Leiser"
+
+msgid "Mute"
+msgstr "Stumm"
+
+msgid "While this button is held, the HyperShift layer applies."
+msgstr "Solange diese Taste gedrückt ist, gilt die HyperShift-Ebene."
+
+msgid "Feder cannot edit this assignment (e.g. a macro). Choosing something above replaces it."
+msgstr "Diese Belegung (z. B. ein Makro) kann Feder nicht bearbeiten. Eine Auswahl oben ersetzt sie."
+
+msgid "Fn layers: transparent keys (grey) act like on the layer below."
+msgstr "Fn-Ebenen: Durchlässige Tasten (grau) verhalten sich wie auf der Ebene darunter."
+
+msgid "Locked: Feder never changes layer keys such as Fn, so the Fn layer and the Windows/Mac switch stay reachable."
+msgstr "Gesperrt: Ebenen-Tasten wie Fn ändert Feder nie, damit die Fn-Ebene und die Umschaltung Windows/Mac erreichbar bleiben."
+
+msgid "Feder cannot select this assignment (e.g. a keyboard function). Choosing something above replaces it; “Undo last change” brings it back."
+msgstr "Diese Belegung (z. B. eine Funktion der Tastatur) kann Feder nicht auswählen. Eine Auswahl oben ersetzt sie; „Letzte Änderung rückgängig“ stellt sie wieder her."
+
+msgid "Left"
+msgstr "Links"
+
+msgid "Right"
+msgstr "Rechts"
+
+msgid "Import VIA definition …"
+msgstr "VIA-Definition importieren …"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Writing …"
+msgstr "Wird geschrieben …"
+
+msgid "Write"
+msgstr "Schreiben"
+
+msgid "Colour scheme"
+msgstr "Farbschema"
+
+msgid "Light, dark or as in the Windows settings"
+msgstr "Hell, dunkel oder wie in den Windows-Einstellungen"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Check for updates automatically"
+msgstr "Automatisch nach Updates suchen"
+
+msgid "Feder looks for a new version on GitHub once a day. Nothing is installed until you confirm it."
+msgstr "Feder sieht einmal am Tag auf GitHub nach einer neuen Version. Installiert wird erst, wenn du es bestätigst."
+
+msgid "Searching …"
+msgstr "Wird gesucht …"
+
+msgid "Check for updates now"
+msgstr "Jetzt nach Updates suchen"
+
+msgid "About Feder"
+msgstr "Über Feder"
+
+msgid "Devices"
+msgstr "Geräte"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Looking for devices …"
+msgstr "Geräte werden gesucht …"
+
+msgid "No devices"
+msgstr "Keine Geräte"
+
+msgid "Asleep"
+msgstr "Schläft"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Design preview: all values are simulated. Nothing is written to devices."
+msgstr "Designprobe: Alle Werte sind simuliert. Es wird nichts auf Geräte geschrieben."
+
+msgid "Feder found no device it can configure. Connect a supported mouse, keyboard or wireless receiver – Feder will find it by itself."
+msgstr "Feder hat kein Gerät gefunden, das sich einstellen lässt. Schließ eine unterstützte Maus, Tastatur oder einen Funkempfänger an – Feder sucht dann von selbst."
+
+msgid "Unsaved changes"
+msgstr "Nicht übernommene Änderungen"
+
+msgid "Original state …"
+msgstr "Ursprungszustand …"
+
+msgid "Undo last change …"
+msgstr "Letzte Änderung rückgängig …"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Checking …"
+msgstr "Wird geprüft …"
+
+msgid "Apply …"
+msgstr "Übernehmen …"
+
+msgid "Minimize"
+msgstr "Minimieren"
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+msgid "Maximize"
+msgstr "Maximieren"
+
+msgid "Close"
+msgstr "Schließen"
+msgid "Language"
+msgstr "Sprache"
+
+msgid "For this window, the tray and the setup"
+msgstr "Für dieses Fenster, den Infobereich und das Setup"
+
+msgid "{}%"
+msgstr "{} %"

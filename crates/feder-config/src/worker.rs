@@ -6,7 +6,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 
 use feder_core::write::{self, Backup, ConfigDevice, WriteConsent, WritePlan};
-use feder_core::{Battery, Capability, Connection, DeviceKind, DeviceSettings, LayoutInfo};
+use feder_core::{
+    Battery, Capability, Connection, DeviceKind, DeviceSettings, LayoutInfo, tr, trf,
+};
 use feder_win::hid::WinHidProvider;
 
 use crate::view;
@@ -145,25 +147,40 @@ fn keyboard_named(devices: &[Box<dyn ConfigDevice>], vid: u16, pid: u16) -> Opti
 /// Copies a VIA definition into the layout folder after checking that it
 /// fits the keyboard. Returns the success message.
 fn import_layout(info: LayoutInfo, path: &Path) -> Result<String, String> {
-    let definition = feder_via::config::read_definition(path)
-        .map_err(|e| format!("Die Datei ist keine lesbare VIA-Definition ({e})."))?;
+    let definition = feder_via::config::read_definition(path).map_err(|e| {
+        trf!(
+            "The file isn't a readable VIA definition ({e}).",
+            "Die Datei ist keine lesbare VIA-Definition ({e})."
+        )
+    })?;
     if (definition.vid, definition.pid) != (info.vid, info.pid) {
-        return Err(format!(
+        return Err(trf!(
+            "The file describes “{}” ({:04X}:{:04X}), but this keyboard reports itself as {:04X}:{:04X}.",
             "Die Datei beschreibt „{}“ ({:04X}:{:04X}), diese Tastatur meldet sich als {:04X}:{:04X}.",
-            definition.name, definition.vid, definition.pid, info.vid, info.pid
+            definition.name,
+            definition.vid,
+            definition.pid,
+            info.vid,
+            info.pid
         ));
     }
     let dir = layout_dir();
     let target = dir.join(feder_via::import::file_name(info.vid, info.pid));
     std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::copy(path, &target))
-        .map_err(|e| format!("Die Definition ließ sich nicht speichern ({e})."))?;
+        .map_err(|e| {
+            trf!(
+                "Couldn't save the definition ({e}).",
+                "Die Definition ließ sich nicht speichern ({e})."
+            )
+        })?;
     log::info!(
         "imported VIA definition {} as {}",
         path.display(),
         target.display()
     );
-    Ok(format!(
+    Ok(trf!(
+        "VIA definition “{}” imported ({} keys).",
         "VIA-Definition „{}“ übernommen ({} Tasten).",
         definition.name,
         definition.layout.keys.len()
@@ -265,7 +282,11 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 match device.plan(&wanted) {
                     Ok(plan) if plan.is_empty() => notify(Event::Planned(None)),
                     Ok(plan) => {
-                        let title = format!("Änderungen auf „{}“ schreiben?", device.info().name);
+                        let name = &device.info().name;
+                        let title = trf!(
+                            "Write changes to “{name}”?",
+                            "Änderungen auf „{name}“ schreiben?"
+                        );
                         let text = view::plan_text(
                             &plan,
                             device.info(),
@@ -276,7 +297,10 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                         pending = Some((index, plan));
                         notify(Event::Planned(Some(text)));
                     }
-                    Err(e) => notify(Event::Failed(format!("Planen fehlgeschlagen: {e}"))),
+                    Err(e) => notify(Event::Failed(trf!(
+                        "Planning failed: {e}",
+                        "Planen fehlgeschlagen: {e}"
+                    ))),
                 }
             }
             Command::Restore { index, original } => {
@@ -286,7 +310,11 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 };
                 let Some((_, backup)) = find_backup(&dir, device.as_ref(), original) else {
                     notify(Event::Failed(
-                        "Für dieses Gerät gibt es keine Sicherung.".into(),
+                        tr!(
+                            "There's no backup for this device.",
+                            "Für dieses Gerät gibt es keine Sicherung."
+                        )
+                        .into(),
                     ));
                     continue;
                 };
@@ -295,9 +323,15 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                     Ok(plan) => {
                         let name = &device.info().name;
                         let title = if original {
-                            format!("Ursprünglichen Zustand von „{name}“ wiederherstellen?")
+                            trf!(
+                                "Restore the original state of “{name}”?",
+                                "Ursprünglichen Zustand von „{name}“ wiederherstellen?"
+                            )
                         } else {
-                            format!("Letzte Änderung an „{name}“ rückgängig machen?")
+                            trf!(
+                                "Undo the last change to “{name}”?",
+                                "Letzte Änderung an „{name}“ rückgängig machen?"
+                            )
                         };
                         let text = view::plan_text(
                             &plan,
@@ -309,7 +343,8 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                         pending = Some((index, plan));
                         notify(Event::Planned(Some(text)));
                     }
-                    Err(e) => notify(Event::Failed(format!(
+                    Err(e) => notify(Event::Failed(trf!(
+                        "Can't restore: {e}",
                         "Wiederherstellen nicht möglich: {e}"
                     ))),
                 }
@@ -325,7 +360,11 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 pending = None;
                 let Some(info) = devices.get(index).and_then(|d| d.layout()) else {
                     notify(Event::Failed(
-                        "Dieses Gerät nimmt keine VIA-Definition.".into(),
+                        tr!(
+                            "This device doesn't take a VIA definition.",
+                            "Dieses Gerät nimmt keine VIA-Definition."
+                        )
+                        .into(),
                     ));
                     continue;
                 };
@@ -356,7 +395,8 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 };
                 let file = layout_dir().join(feder_via::import::file_name(info.vid, info.pid));
                 if let Err(e) = std::fs::remove_file(&file) {
-                    notify(Event::Failed(format!(
+                    notify(Event::Failed(trf!(
+                        "Couldn't remove the imported definition ({e}).",
                         "Die importierte Definition ließ sich nicht entfernen ({e})."
                     )));
                     continue;
@@ -371,9 +411,15 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                     .collect();
                 notify(Event::Devices(views));
                 let message = if info.builtin {
-                    "Importierte VIA-Definition entfernt; Feder nutzt wieder sein eigenes Layout."
+                    tr!(
+                        "Imported VIA definition removed; Feder uses its own layout again.",
+                        "Importierte VIA-Definition entfernt; Feder nutzt wieder sein eigenes Layout."
+                    )
                 } else {
-                    "Importierte VIA-Definition entfernt."
+                    tr!(
+                        "Imported VIA definition removed.",
+                        "Importierte VIA-Definition entfernt."
+                    )
                 };
                 notify(Event::LayoutChanged {
                     select,
@@ -397,7 +443,10 @@ fn run(rx: &Receiver<Command>, notify: &dyn Fn(Event)) {
                 let result = write::apply(device.as_mut(), &plan, consent, &dir);
                 let view = view_of(&dir, device.as_mut());
                 match result {
-                    Err(e) => notify(Event::Failed(format!("Nichts geschrieben: {e}"))),
+                    Err(e) => notify(Event::Failed(trf!(
+                        "Nothing written: {e}",
+                        "Nichts geschrieben: {e}"
+                    ))),
                     Ok(applied) => {
                         let (message, tone) =
                             view::outcome_text(&applied, &plan, device.capabilities());

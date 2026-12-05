@@ -1,7 +1,8 @@
-//! Button editor: German names, the editor's kinds and choices, and turning
-//! a recorded key press into a key assignment.
+//! Button editor: names, the editor's kinds and choices, and turning a
+//! recorded key press into a key assignment.
 
 use feder_core::button::{Action, ButtonInfo, dpi, media, mods, mouse};
+use feder_core::{tr, trf};
 
 /// Editor kinds, in the order of the editor's segmented control.
 pub const KIND_KEY: i32 = 0;
@@ -32,20 +33,20 @@ pub const MEDIA_CHOICES: [u16; 6] = [
     media::MUTE,
 ];
 
-/// German name of a control.
+/// Display name of a control.
 pub fn button_name(info: &ButtonInfo) -> String {
     match info.id {
-        0x01 => "Linke Maustaste".into(),
-        0x02 => "Rechte Maustaste".into(),
-        0x03 => "Mausrad-Klick".into(),
-        0x09 => "Rad hoch".into(),
-        0x0A => "Rad runter".into(),
-        0x0B => "DPI hoch".into(),
-        0x0C => "DPI runter".into(),
-        0x34 => "Rad nach links kippen".into(),
-        0x35 => "Rad nach rechts kippen".into(),
-        0x60 => "DPI-Taste".into(),
-        0x40..=0x4B => format!("Seitentaste {}", info.id - 0x40 + 1),
+        0x01 => tr!("Left button", "Linke Maustaste").into(),
+        0x02 => tr!("Right button", "Rechte Maustaste").into(),
+        0x03 => tr!("Wheel click", "Mausrad-Klick").into(),
+        0x09 => tr!("Wheel up", "Rad hoch").into(),
+        0x0A => tr!("Wheel down", "Rad runter").into(),
+        0x0B => tr!("DPI up", "DPI hoch").into(),
+        0x0C => tr!("DPI down", "DPI runter").into(),
+        0x34 => tr!("Tilt wheel left", "Rad nach links kippen").into(),
+        0x35 => tr!("Tilt wheel right", "Rad nach rechts kippen").into(),
+        0x60 => tr!("DPI button", "DPI-Taste").into(),
+        0x40..=0x4B => trf!("Side button {}", "Seitentaste {}", info.id - 0x40 + 1),
         _ => info.name.clone(),
     }
 }
@@ -84,8 +85,8 @@ pub fn ordered(infos: &[ButtonInfo]) -> (Vec<ButtonInfo>, usize) {
 fn modifier_prefix(m: u8) -> String {
     let mut s = String::new();
     for (bit, name) in [
-        (mods::CTRL, "Strg+"),
-        (mods::SHIFT, "Umschalt+"),
+        (mods::CTRL, tr!("Ctrl+", "Strg+")),
+        (mods::SHIFT, tr!("Shift+", "Umschalt+")),
         (mods::ALT, "Alt+"),
         (mods::WIN, "Win+"),
     ] {
@@ -96,10 +97,10 @@ fn modifier_prefix(m: u8) -> String {
     s
 }
 
-/// German description of an action.
+/// Description of an action.
 pub fn action_label(action: Action) -> String {
     match action {
-        Action::Disabled => "Aus".into(),
+        Action::Disabled => tr!("Off", "Aus").into(),
         Action::Key { modifiers, usage } => {
             format!(
                 "{}{}",
@@ -108,36 +109,36 @@ pub fn action_label(action: Action) -> String {
             )
         }
         Action::Mouse(b) => match b {
-            mouse::LEFT => "Linksklick".into(),
-            mouse::RIGHT => "Rechtsklick".into(),
-            mouse::MIDDLE => "Mausrad-Klick".into(),
-            mouse::BACK => "Zurück".into(),
-            mouse::FORWARD => "Vor".into(),
-            mouse::WHEEL_UP => "Rad hoch".into(),
-            mouse::WHEEL_DOWN => "Rad runter".into(),
-            other => format!("Maustaste {other}"),
+            mouse::LEFT => tr!("Left click", "Linksklick").into(),
+            mouse::RIGHT => tr!("Right click", "Rechtsklick").into(),
+            mouse::MIDDLE => tr!("Wheel click", "Mausrad-Klick").into(),
+            mouse::BACK => tr!("Back", "Zurück").into(),
+            mouse::FORWARD => tr!("Forward", "Vor").into(),
+            mouse::WHEEL_UP => tr!("Wheel up", "Rad hoch").into(),
+            mouse::WHEEL_DOWN => tr!("Wheel down", "Rad runter").into(),
+            other => trf!("Mouse button {other}", "Maustaste {other}"),
         },
         Action::Dpi(d) => match d {
-            dpi::UP => "DPI hoch".into(),
-            dpi::DOWN => "DPI runter".into(),
-            dpi::CYCLE => "DPI-Stufe wechseln".into(),
-            other => format!("DPI-Funktion {other}"),
+            dpi::UP => tr!("DPI up", "DPI hoch").into(),
+            dpi::DOWN => tr!("DPI down", "DPI runter").into(),
+            dpi::CYCLE => tr!("Cycle DPI stages", "DPI-Stufe wechseln").into(),
+            other => trf!("DPI function {other}", "DPI-Funktion {other}"),
         },
         Action::Media(u) => match u {
             media::PLAY_PAUSE => "Play/Pause".into(),
-            media::NEXT => "Nächster Titel".into(),
-            media::PREVIOUS => "Vorheriger Titel".into(),
-            media::VOLUME_UP => "Lauter".into(),
-            media::VOLUME_DOWN => "Leiser".into(),
-            media::MUTE => "Stumm".into(),
-            other => format!("Medientaste {other:#06X}"),
+            media::NEXT => tr!("Next track", "Nächster Titel").into(),
+            media::PREVIOUS => tr!("Previous track", "Vorheriger Titel").into(),
+            media::VOLUME_UP => tr!("Volume up", "Lauter").into(),
+            media::VOLUME_DOWN => tr!("Volume down", "Leiser").into(),
+            media::MUTE => tr!("Mute", "Stumm").into(),
+            other => trf!("Media key {other:#06X}", "Medientaste {other:#06X}"),
         },
         Action::HyperShift => "HyperShift".into(),
         Action::Other(f) => match f[0] {
-            0x02 => format!("Taste {}", feder_win::keys::key_label(f[3])),
-            0x03..=0x05 => "Makro".into(),
-            0x0E => "Mausrad seitlich".into(),
-            _ => "Eigene Belegung".into(),
+            0x02 => trf!("Key {}", "Taste {}", feder_win::keys::key_label(f[3])),
+            0x03..=0x05 => tr!("Macro", "Makro").into(),
+            0x0E => tr!("Wheel tilt", "Mausrad seitlich").into(),
+            _ => tr!("Custom assignment", "Eigene Belegung").into(),
         },
     }
 }
@@ -255,7 +256,7 @@ mod tests {
         assert_eq!(all[0].id, 0x40);
         assert_eq!(all[11].id, 0x4B);
         assert_eq!(all.last().unwrap().id, 0x01);
-        assert_eq!(button_name(&all[12]), "Rechte Maustaste");
+        assert_eq!(button_name(&all[12]), "Right button");
     }
 
     #[test]

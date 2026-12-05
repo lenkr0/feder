@@ -1,35 +1,49 @@
-//! Texts and conversions between device data and the window (German UI).
+//! Texts and conversions between device data and the window (English and
+//! German UI).
 
 use std::path::Path;
 
 use feder_core::write::{Applied, DpiConfig, KeyBacklight, Storage, WritePlan, ZoneLight};
 use feder_core::{Capability, DeviceInfo, DeviceKind, DeviceSettings, LightZone};
+use feder_core::{tr, trf};
 
 use crate::worker::{PlanText, Tone};
 use crate::{buttons, keymap};
 
 /// Hint for headphones, which have no settings yet.
 pub fn headset_text() -> &'static str {
-    "Für Kopfhörer hat Feder noch keine Einstellungen. Den Akkustand liest Feder von Windows, ohne Verbindung zum Gerät; Geräuschunterdrückung und Equalizer kommen in einer späteren Version."
+    tr!(
+        "Feder has no settings for headphones yet. It reads the battery level from Windows without connecting to the device; noise cancelling and an equaliser will follow in a later version.",
+        "Für Kopfhörer hat Feder noch keine Einstellungen. Den Akkustand liest Feder von Windows, ohne Verbindung zum Gerät; Geräuschunterdrückung und Equalizer kommen in einer späteren Version."
+    )
 }
 
 /// Hint for a device that is asleep or switched off.
 pub fn asleep_text(kind: DeviceKind) -> &'static str {
     match kind {
-        DeviceKind::Keyboard => {
+        DeviceKind::Keyboard => tr!(
+            "The keyboard is asleep or switched off. Press a key and Feder will read it automatically.",
             "Die Tastatur schläft oder ist ausgeschaltet. Drück eine Taste – Feder liest sie dann von selbst."
-        }
-        DeviceKind::Mouse => {
+        ),
+        DeviceKind::Mouse => tr!(
+            "The mouse is asleep or switched off. Move it briefly and Feder will read it automatically.",
             "Die Maus schläft oder ist ausgeschaltet. Beweg sie kurz – Feder liest sie dann von selbst."
-        }
-        _ => {
+        ),
+        _ => tr!(
+            "The device is asleep or switched off. Wake it up and Feder will read it automatically.",
             "Das Gerät schläft oder ist ausgeschaltet. Weck es kurz auf – Feder liest es dann von selbst."
-        }
+        ),
     }
 }
 
 /// Keyboard backlight choices; the index is the edit mode.
-pub const BACKLIGHT_MODES: [&str; 3] = ["Aus", "Automatisch", "Feste Stufe"];
+pub fn backlight_modes() -> [&'static str; 3] {
+    [
+        tr!("Off", "Aus"),
+        tr!("Automatic", "Automatisch"),
+        tr!("Fixed level", "Feste Stufe"),
+    ]
+}
 
 /// Number of backlight levels of a keyboard (0: no backlight).
 pub fn backlight_levels(capabilities: &[Capability]) -> u8 {
@@ -44,22 +58,33 @@ pub fn backlight_levels(capabilities: &[Capability]) -> u8 {
 
 fn backlight_text(light: &KeyBacklight, levels: u8) -> String {
     match (light.on, light.level) {
-        (false, _) => "aus".into(),
-        (true, None) => "automatisch".into(),
-        (true, Some(l)) => format!("feste Stufe {} von {levels}", l + 1),
+        (false, _) => tr!("off", "aus").into(),
+        (true, None) => tr!("automatic", "automatisch").into(),
+        (true, Some(l)) => trf!(
+            "fixed level {} of {levels}",
+            "feste Stufe {} von {levels}",
+            l + 1
+        ),
     }
 }
 
 fn media_keys_text(media: bool) -> &'static str {
     if media {
-        "Sonderfunktionen ohne Fn"
+        tr!("Special functions without Fn", "Sonderfunktionen ohne Fn")
     } else {
-        "F1–F12 ohne Fn"
+        tr!("F1–F12 without Fn", "F1–F12 ohne Fn")
     }
 }
 
 /// Effects offered per lighting zone, by effect ID.
-pub const EFFECTS: [&str; 4] = ["Aus", "Statisch", "Atmen", "Spektrum"];
+pub fn effects() -> [&'static str; 4] {
+    [
+        tr!("Off", "Aus"),
+        tr!("Static", "Statisch"),
+        tr!("Breathing", "Atmen"),
+        tr!("Spectrum", "Spektrum"),
+    ]
+}
 
 /// Colour palette of the lighting card: saturated colours, because LEDs
 /// mix every non-zero channel in (a pastel red glows pink).
@@ -92,11 +117,11 @@ pub fn to_screen(led: [u8; 3]) -> [u8; 3] {
     led.map(|v| ((f32::from(v) / 255.0).powf(1.0 / GAMMA) * 255.0).round() as u8)
 }
 
-/// German labels for lighting zones reported by devices.
+/// Display labels for lighting zones reported by devices.
 pub fn zone_label(zone: &str) -> &str {
     match zone {
-        "Scroll wheel" => "Mausrad",
-        "Side buttons" => "Seitentasten",
+        "Scroll wheel" => tr!("Scroll wheel", "Mausrad"),
+        "Side buttons" => tr!("Side buttons", "Seitentasten"),
         "Logo" => "Logo",
         other => other,
     }
@@ -104,11 +129,11 @@ pub fn zone_label(zone: &str) -> &str {
 
 fn effect_name(id: u8) -> String {
     match id {
-        0..=3 => EFFECTS[usize::from(id)].to_owned(),
-        4 => "Welle".into(),
-        5 => "Reaktiv".into(),
-        7 => "Sternenlicht".into(),
-        other => format!("Effekt {other}"),
+        0..=3 => effects()[usize::from(id)].to_owned(),
+        4 => tr!("Wave", "Welle").into(),
+        5 => tr!("Reactive", "Reaktiv").into(),
+        7 => tr!("Starlight", "Sternenlicht").into(),
+        other => trf!("Effect {other}", "Effekt {other}"),
     }
 }
 
@@ -155,14 +180,16 @@ pub fn changes(
     let mut lines = Vec::new();
     if let (Some(b), Some(a)) = (&before.dpi, &after.dpi) {
         if b.stages != a.stages {
-            lines.push(format!(
+            lines.push(trf!(
+                "DPI stages: {} → {}",
                 "DPI-Stufen: {} → {}",
                 stages_text(b),
                 stages_text(a)
             ));
         }
         if b.current() != a.current() || b.active != a.active {
-            lines.push(format!(
+            lines.push(trf!(
+                "Active stage: {} ({} DPI) → {} ({} DPI)",
                 "Aktive Stufe: {} ({} DPI) → {} ({} DPI)",
                 b.active + 1,
                 b.current().unwrap_or(0),
@@ -174,7 +201,10 @@ pub fn changes(
     if let (Some(b), Some(a)) = (before.polling_hz, after.polling_hz)
         && a != b
     {
-        lines.push(format!("Abfragerate: {b} Hz → {a} Hz"));
+        lines.push(trf!(
+            "Polling rate: {b} Hz → {a} Hz",
+            "Abfragerate: {b} Hz → {a} Hz"
+        ));
     }
     let zones = zones(capabilities);
     for a in &after.lighting {
@@ -186,14 +216,16 @@ pub fn changes(
             .find(|z| z.id == a.zone)
             .map_or("Zone", |z| zone_label(&z.name));
         if (b.effect, &b.colors) != (a.effect, &a.colors) {
-            lines.push(format!(
+            lines.push(trf!(
+                "{name} lighting: {} → {}",
                 "Beleuchtung {name}: {} → {}",
                 light_text(b),
                 light_text(a)
             ));
         }
         if b.brightness != a.brightness {
-            lines.push(format!(
+            lines.push(trf!(
+                "{name} brightness: {}% → {}%",
                 "Helligkeit {name}: {} % → {} %",
                 percent(b.brightness),
                 percent(a.brightness)
@@ -218,10 +250,10 @@ pub fn changes(
         if b.function == a.function {
             continue;
         }
-        let name = infos
-            .iter()
-            .find(|i| i.id == a.button)
-            .map_or_else(|| format!("Taste {:#04X}", a.button), buttons::button_name);
+        let name = infos.iter().find(|i| i.id == a.button).map_or_else(
+            || trf!("Button {:#04X}", "Taste {:#04X}", a.button),
+            buttons::button_name,
+        );
         let layer = if a.layer == 0 { "" } else { " (HyperShift)" };
         lines.push(format!(
             "{name}{layer}: {} → {}",
@@ -233,7 +265,8 @@ pub fn changes(
         && a != b
     {
         let levels = backlight_levels(capabilities);
-        lines.push(format!(
+        lines.push(trf!(
+            "Keyboard backlight: {} → {}",
             "Tastaturbeleuchtung: {} → {}",
             backlight_text(b, levels),
             backlight_text(a, levels)
@@ -242,7 +275,8 @@ pub fn changes(
     if let (Some(b), Some(a)) = (before.media_keys, after.media_keys)
         && a != b
     {
-        lines.push(format!(
+        lines.push(trf!(
+            "F keys: {} → {}",
             "F-Tasten: {} → {}",
             media_keys_text(b),
             media_keys_text(a)
@@ -262,32 +296,36 @@ pub fn changes(
         let effect = |n: u8| {
             effects
                 .get(usize::from(n))
-                .map_or_else(|| format!("Effekt {n}"), |e| rgb_effect_label(e))
+                .map_or_else(|| trf!("Effect {n}", "Effekt {n}"), |e| rgb_effect_label(e))
         };
         let pct = |v: u8, of: u8| (u16::from(v) * 100 + u16::from(of) / 2) / u16::from(of.max(1));
         if a.effect != b.effect {
-            lines.push(format!(
+            lines.push(trf!(
+                "Lighting: {} → {}",
                 "Beleuchtung: {} → {}",
                 effect(b.effect),
                 effect(a.effect)
             ));
         }
         if a.brightness != b.brightness {
-            lines.push(format!(
+            lines.push(trf!(
+                "Brightness: {}% → {}%",
                 "Helligkeit: {} % → {} %",
                 pct(b.brightness, max),
                 pct(a.brightness, max)
             ));
         }
         if a.speed != b.speed {
-            lines.push(format!(
+            lines.push(trf!(
+                "Speed: {}% → {}%",
                 "Tempo: {} % → {} %",
                 pct(b.speed, 255),
                 pct(a.speed, 255)
             ));
         }
         if (a.hue, a.saturation) != (b.hue, b.saturation) {
-            lines.push(format!(
+            lines.push(trf!(
+                "Colour: {} → {}",
                 "Farbe: {} → {}",
                 rgb_color_text(b.hue, b.saturation),
                 rgb_color_text(a.hue, a.saturation)
@@ -307,7 +345,8 @@ pub fn changes(
                 .get(cap.index(0, row, col))
                 .map_or_else(String::new, |&c| cap.label(c, false));
             let layer = cap.layer_name(layer);
-            lines.push(format!(
+            lines.push(trf!(
+                "{layer} · Key “{base}”: {} → {}",
                 "{layer} · Taste „{base}“: {} → {}",
                 cap.label(b, false),
                 cap.label(a, false)
@@ -326,19 +365,28 @@ pub fn plan_text(
     title: String,
 ) -> PlanText {
     let storage = match plan.storage {
-        Storage::Volatile => "Die Werte gelten bis zum Ausschalten des Geräts.",
+        Storage::Volatile => tr!(
+            "The values apply until the device is switched off.",
+            "Die Werte gelten bis zum Ausschalten des Geräts."
+        ),
         Storage::Persistent => match info.kind {
-            DeviceKind::Mouse => {
+            DeviceKind::Mouse => tr!(
+                "The mouse stores the values itself and keeps them even when switched off or used on another PC.",
                 "Die Maus speichert die Werte selbst und behält sie auch nach dem Ausschalten und an anderen PCs."
-            }
-            DeviceKind::Keyboard => {
+            ),
+            DeviceKind::Keyboard => tr!(
+                "The keyboard stores the values itself and keeps them even when switched off.",
                 "Die Tastatur speichert die Werte selbst und behält sie auch nach dem Ausschalten."
-            }
-            _ => "Das Gerät speichert die Werte selbst und behält sie auch nach dem Ausschalten.",
+            ),
+            _ => tr!(
+                "The device stores the values itself and keeps them even when switched off.",
+                "Das Gerät speichert die Werte selbst und behält sie auch nach dem Ausschalten."
+            ),
         },
-        Storage::Flash => {
+        Storage::Flash => tr!(
+            "The onboard profile in the mouse's flash memory will be rewritten. The values then apply on any PC, even without Feder.",
             "Das Onboard-Profil im Flash-Speicher der Maus wird neu geschrieben. Die Werte gelten danach an jedem PC, auch ohne Feder."
-        }
+        ),
     };
     let device_dir = backup_dir.join(info.db_id.unwrap_or(&info.name));
     PlanText {
@@ -346,7 +394,8 @@ pub fn plan_text(
         changes: changes(&plan.before, &plan.after, capabilities),
         storage: storage.into(),
         flash: plan.storage == Storage::Flash,
-        backup: format!(
+        backup: trf!(
+            "Feder first backs up the current values to {}. “Undo last change” brings them back.",
             "Vorher sichert Feder die aktuellen Werte in {}. Mit „Letzte Änderung rückgängig“ kommen sie zurück.",
             device_dir.display()
         ),
@@ -368,7 +417,8 @@ pub fn outcome_text(
     let backup = applied.backup.display();
     match &applied.outcome {
         Ok(_) if applied.verified(plan) => (
-            format!(
+            trf!(
+                "Written and read back: the device reports the new values. Backup: {backup}",
                 "Geschrieben und zurückgelesen: Das Gerät meldet die neuen Werte. Sicherung: {backup}"
             ),
             Tone::Success,
@@ -376,14 +426,16 @@ pub fn outcome_text(
         Ok(read) => {
             let differs = changes(&plan.after, read, capabilities).join("; ");
             (
-                format!(
+                trf!(
+                    "Written, but the device reports different values ({differs}). You can write the old values back with “Undo last change”.",
                     "Geschrieben, aber das Gerät meldet andere Werte ({differs}). Die alten Werte lassen sich mit „Letzte Änderung rückgängig“ zurückschreiben."
                 ),
                 Tone::Warning,
             )
         }
         Err(e) => (
-            format!(
+            trf!(
+                "Writing failed: {e}. You can write the old values back with “Undo last change”.",
                 "Schreiben fehlgeschlagen: {e}. Die alten Werte lassen sich mit „Letzte Änderung rückgängig“ zurückschreiben."
             ),
             Tone::Error,
@@ -391,15 +443,18 @@ pub fn outcome_text(
     }
 }
 
-/// "27.11.2026, 15:40 UTC" from an RFC 3339 UTC stamp.
+/// "Last backup: 2026-11-27, 15:40 UTC" from an RFC 3339 UTC stamp.
 pub fn backup_label(created: &str) -> String {
     let (date, time) = created.split_once('T').unwrap_or((created, ""));
     let mut parts = date.split('-');
     let (Some(y), Some(m), Some(d)) = (parts.next(), parts.next(), parts.next()) else {
-        return format!("Letzte Sicherung: {created}");
+        return trf!("Last backup: {created}", "Letzte Sicherung: {created}");
     };
     let hm: String = time.chars().take(5).collect();
-    format!("Letzte Sicherung vom {d}.{m}.{y}, {hm} UTC")
+    trf!(
+        "Last backup: {y}-{m}-{d}, {hm} UTC",
+        "Letzte Sicherung vom {d}.{m}.{y}, {hm} UTC"
+    )
 }
 
 /// Polling rates a device offers.
@@ -437,7 +492,7 @@ pub fn edit_state(
         .lighting
         .iter()
         .map(|l| {
-            let effect = if usize::from(l.effect) < EFFECTS.len() {
+            let effect = if usize::from(l.effect) < effects().len() {
                 i32::from(l.effect)
             } else {
                 -1
@@ -453,7 +508,7 @@ pub fn edit_state(
 }
 
 /// Edit state of a keyboard: backlight mode (index into
-/// [`BACKLIGHT_MODES`]), level (1-based, for "Feste Stufe") and F-key mode.
+/// [`backlight_modes`]), level (1-based, for "Fixed level") and F-key mode.
 pub fn keyboard_edit(settings: &DeviceSettings, capabilities: &[Capability]) -> (i32, f32, bool) {
     let levels = backlight_levels(capabilities).max(1);
     let (mode, level) = match settings.backlight {
@@ -581,29 +636,29 @@ pub fn wanted(
     }
 }
 
-/// German name of an RGB matrix effect (the layout files name them in
-/// English).
+/// Display name of an RGB matrix effect (the layout files name them in
+/// American English).
 pub fn rgb_effect_label(name: &str) -> String {
     match name {
-        "Off" => "Aus",
-        "Solid color" => "Einfarbig",
-        "Breathing" => "Atmen",
-        "Color cycle" => "Farbwechsel",
-        "Color wave left to right" => "Farbwelle links → rechts",
-        "Color wave top to bottom" => "Farbwelle oben → unten",
-        "Rainbow chevron" => "Regenbogen-Pfeile",
-        "Color rings outward" => "Farbringe nach außen",
-        "Color rings outward, dual" => "Farbringe doppelt",
-        "Pinwheel" => "Windrad",
-        "Spiral" => "Spirale",
-        "Dual beacon" => "Doppel-Leuchtturm",
-        "Rainbow beacon" => "Regenbogen-Leuchtturm",
-        "Raindrops" => "Regentropfen",
-        "Typing heatmap" => "Tipp-Wärmebild",
-        "Reactive, simple" => "Reaktiv, einfach",
-        "Reactive" => "Reaktiv",
-        "Reactive nexus" => "Reaktiv, Kreuz",
-        "Multisplash" => "Mehrfach-Spritzer",
+        "Off" => tr!("Off", "Aus"),
+        "Solid color" => tr!("Solid colour", "Einfarbig"),
+        "Breathing" => tr!("Breathing", "Atmen"),
+        "Color cycle" => tr!("Colour cycle", "Farbwechsel"),
+        "Color wave left to right" => tr!("Colour wave left to right", "Farbwelle links → rechts"),
+        "Color wave top to bottom" => tr!("Colour wave top to bottom", "Farbwelle oben → unten"),
+        "Rainbow chevron" => tr!("Rainbow chevron", "Regenbogen-Pfeile"),
+        "Color rings outward" => tr!("Colour rings outward", "Farbringe nach außen"),
+        "Color rings outward, dual" => tr!("Colour rings outward, dual", "Farbringe doppelt"),
+        "Pinwheel" => tr!("Pinwheel", "Windrad"),
+        "Spiral" => tr!("Spiral", "Spirale"),
+        "Dual beacon" => tr!("Dual beacon", "Doppel-Leuchtturm"),
+        "Rainbow beacon" => tr!("Rainbow beacon", "Regenbogen-Leuchtturm"),
+        "Raindrops" => tr!("Raindrops", "Regentropfen"),
+        "Typing heatmap" => tr!("Typing heatmap", "Tipp-Wärmebild"),
+        "Reactive, simple" => tr!("Reactive, simple", "Reaktiv, einfach"),
+        "Reactive" => tr!("Reactive", "Reaktiv"),
+        "Reactive nexus" => tr!("Reactive nexus", "Reaktiv, Kreuz"),
+        "Multisplash" => tr!("Multisplash", "Mehrfach-Spritzer"),
         other => other,
     }
     .to_owned()
@@ -655,7 +710,8 @@ pub fn rgb_to_hue_sat([r, g, b]: [u8; 3]) -> (u8, u8) {
 }
 
 fn rgb_color_text(hue: u8, saturation: u8) -> String {
-    format!(
+    trf!(
+        "Hue {}°, saturation {}%",
         "Farbton {}°, Sättigung {} %",
         (u16::from(hue) * 360 + 127) / 255,
         percent(saturation)
@@ -680,7 +736,7 @@ mod tests {
         }
         assert_eq!(hue_sat_to_rgb(0, 255), [255, 0, 0]);
         assert_eq!(rgb_to_hue_sat([255, 0, 0]), (0, 255));
-        assert_eq!(rgb_effect_label("Solid color"), "Einfarbig");
+        assert_eq!(rgb_effect_label("Solid color"), "Solid colour");
         assert_eq!(rgb_effect_label("Something new"), "Something new");
     }
 
@@ -733,9 +789,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "DPI-Stufen: 400 · 800 · 1600 → 400 · 1200",
-                "Aktive Stufe: 3 (1600 DPI) → 2 (1200 DPI)",
-                "Abfragerate: 1000 Hz → 500 Hz",
+                "DPI stages: 400 · 800 · 1600 → 400 · 1200",
+                "Active stage: 3 (1600 DPI) → 2 (1200 DPI)",
+                "Polling rate: 1000 Hz → 500 Hz",
             ]
         );
         assert!(changes(&settings(&[400], 0, 500), &settings(&[400], 0, 500), &[]).is_empty());
@@ -771,8 +827,8 @@ mod tests {
         assert_eq!(
             changes(&s, &w, &caps),
             [
-                "Beleuchtung Mausrad: Spektrum → Statisch #FF0000",
-                "Helligkeit Mausrad: 66 % → 100 %",
+                "Scroll wheel lighting: Spectrum → Static #FF0000",
+                "Scroll wheel brightness: 66% → 100%",
             ]
         );
         // A pastel screen colour is darkened for the LED.
@@ -790,7 +846,7 @@ mod tests {
     fn backup_labels() {
         assert_eq!(
             backup_label("2026-11-27T15:40:12Z"),
-            "Letzte Sicherung vom 27.11.2026, 15:40 UTC"
+            "Last backup: 2026-11-27, 15:40 UTC"
         );
     }
 }

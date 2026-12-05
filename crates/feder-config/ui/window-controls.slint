@@ -81,7 +81,7 @@ export component WindowControls inherits HorizontalLayout {
 
     CaptionButton {
         kind: 0;
-        label: "Minimieren";
+        label: @tr("Minimize");
         clicked => {
             root.minimize();
         }
@@ -89,7 +89,7 @@ export component WindowControls inherits HorizontalLayout {
 
     if root.can-maximize: CaptionButton {
         kind: root.maximized ? 2 : 1;
-        label: root.maximized ? "Wiederherstellen" : "Maximieren";
+        label: root.maximized ? @tr("Restore") : @tr("Maximize");
         clicked => {
             root.toggle-maximize();
         }
@@ -97,7 +97,7 @@ export component WindowControls inherits HorizontalLayout {
 
     CaptionButton {
         kind: 3;
-        label: "Schließen";
+        label: @tr("Close");
         clicked => {
             root.close();
         }
