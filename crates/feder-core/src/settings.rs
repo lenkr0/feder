@@ -6,15 +6,31 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
-/// UI language.
+/// UI language. English unless German was chosen (in the setup or the
+/// settings).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
-    /// Follow the Windows display language.
     #[default]
-    Auto,
-    De,
     En,
+    De,
+    /// Written by Feder 0.1 ("follow Windows"); read as English now.
+    Auto,
+}
+
+impl Language {
+    /// The value as written in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Language::De => "de",
+            Language::En | Language::Auto => "en",
+        }
+    }
+
+    /// `true` for German.
+    pub fn is_german(self) -> bool {
+        self == Language::De
+    }
 }
 
 /// Colour scheme of the configuration window.
@@ -59,7 +75,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             low_battery_percent: 15,
-            language: Language::Auto,
+            language: Language::En,
             hidden_devices: Vec::new(),
             scheme: Scheme::System,
             update_check: true,
