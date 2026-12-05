@@ -6,6 +6,8 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-05
+
 ### Added
 
 - English and German: Feder speaks English by default; German can be
