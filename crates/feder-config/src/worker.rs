@@ -129,6 +129,8 @@ fn find_devices(provider: &WinHidProvider) -> Vec<Box<dyn ConfigDevice>> {
     let mut devices = feder_razer::config::find(provider);
     devices.extend(feder_hidpp::config::find(provider));
     devices.extend(feder_via::config::find(provider, Some(&layout_dir())));
+    // Headphones: battery from Windows, no connection to the headset.
+    devices.extend(feder_bt::config::find());
     devices
 }
 

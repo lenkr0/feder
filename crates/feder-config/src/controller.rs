@@ -767,7 +767,11 @@ fn show_device(app: &AppWindow, index: usize) {
                     app.set_edit_rgb_color(shown);
                     rgb_shown = Some((shown, rgb.hue, rgb.saturation));
                 }
-                app.set_cards(model(cards(device)));
+                let cards = cards(device);
+                if cards.is_empty() && device.kind == CoreKind::Headset {
+                    show_message(app, view::headset_text(), Tone::Info);
+                }
+                app.set_cards(model(cards));
                 editor = ButtonEditor::load(&device.capabilities, &settings.buttons);
                 keymap_editor = KeymapEditor::load(&settings.keymap);
             }

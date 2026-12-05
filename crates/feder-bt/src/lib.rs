@@ -6,6 +6,8 @@
 //! wakes its radio. Vendor control protocols (noise cancelling, EQ) follow in
 //! phase 9 and will only run while the configuration window is open.
 
+pub mod config;
+
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::Arc;

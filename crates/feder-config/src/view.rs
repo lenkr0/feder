@@ -8,6 +8,11 @@ use feder_core::{Capability, DeviceInfo, DeviceKind, DeviceSettings, LightZone};
 use crate::worker::{PlanText, Tone};
 use crate::{buttons, keymap};
 
+/// Hint for headphones, which have no settings yet.
+pub fn headset_text() -> &'static str {
+    "Für Kopfhörer hat Feder noch keine Einstellungen. Den Akkustand liest Feder von Windows, ohne Verbindung zum Gerät; Geräuschunterdrückung und Equalizer kommen in einer späteren Version."
+}
+
 /// Hint for a device that is asleep or switched off.
 pub fn asleep_text(kind: DeviceKind) -> &'static str {
     match kind {
