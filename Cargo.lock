@@ -985,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "feder-bt"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "feder-win",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "feder-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "feder-hidpp",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "feder-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "log",
  "serde",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "feder-hidpp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "log",
@@ -1026,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "feder-probe"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "feder-hidpp",
@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "feder-razer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "log",
@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "feder-setup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-win",
  "log",
@@ -1058,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "feder-tray"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-bt",
  "feder-core",
@@ -1071,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "feder-via"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "log",
@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "feder-win"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feder-core",
  "log",

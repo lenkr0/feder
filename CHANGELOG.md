@@ -6,6 +6,8 @@ All notable changes to Feder are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Added
 
 - Feder Setup (`Feder-Setup-<version>.exe`) next to the portable ZIP: installs
