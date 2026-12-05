@@ -31,7 +31,8 @@ find two ways to get Feder:
 - **`feder-<version>-windows-x64.zip` (portable):** unpack it anywhere and
   start `feder-tray.exe`. Nothing is registered.
 
-Check the download against the published SHA256 checksums if you like.
+GitHub shows the SHA-256 of each file on the release page if you want to
+check your download. `update.txt` there is only for Feder's built-in updater.
 
 **Windows SmartScreen:** the builds are not code-signed yet, so Windows may
 show "Windows protected your PC". Click *More info* → *Run anyway*.
@@ -43,8 +44,10 @@ them is running.
 **Updates:** Feder looks for a new version once a day (switch it off in the
 settings). An update shows up in the tray menu and the configuration window
 and installs only when you click it: Feder checks the release signature,
-replaces its exes in their folder and restarts. This works for the installed
-and the portable version alike.
+lets the new setup replace its files and restarts. This works for the
+installed and the portable version alike (a portable copy stays portable).
+Feder 0.1.0 cannot find newer updates by itself: install the new version once
+by hand.
 
 **Tray icons on Windows 11:** new icons land in the overflow menu. Drag them
 onto the taskbar or enable them under *Settings → Personalization → Taskbar →

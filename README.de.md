@@ -35,7 +35,8 @@ Feder auf zwei Arten:
 - **`feder-<version>-windows-x64.zip` (portabel):** entpacken, wo du willst,
   und `feder-tray.exe` starten. Es wird nichts eingetragen.
 
-Wer mag, prüft den Download gegen die veröffentlichten SHA256-Prüfsummen.
+Wer seinen Download prüfen mag: GitHub zeigt auf der Release-Seite die
+SHA-256 jeder Datei. `update.txt` dort ist nur für Feders eingebauten Updater.
 
 **Windows SmartScreen:** Die Builds sind noch nicht signiert, daher kann
 Windows „Der Computer wurde durch Windows geschützt“ anzeigen. Klicke auf
@@ -48,8 +49,10 @@ warnt dich, wenn eines davon läuft.
 **Updates:** Feder sucht einmal am Tag nach einer neuen Version (abschaltbar in
 den Einstellungen). Ein Update erscheint im Tray-Menü und im Konfig-Fenster und
 wird erst auf Klick installiert: Feder prüft die Signatur des Releases, ersetzt
-seine exe-Dateien in ihrem Ordner und startet neu. Das klappt bei der
-installierten und der portablen Version gleichermaßen.
+lässt das neue Setup seine Dateien ersetzen und startet neu. Das klappt bei
+der installierten und der portablen Version gleichermaßen (eine portable Kopie
+bleibt portabel). Feder 0.1.0 findet neuere Updates nicht von selbst: Installiere
+die neue Version einmal von Hand.
 
 **Tray-Icons unter Windows 11:** Neue Icons landen im Überlaufmenü. Zieh sie auf
 die Taskleiste oder schalte sie unter *Einstellungen → Personalisierung →

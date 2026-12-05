@@ -112,8 +112,11 @@ cargo test --workspace
   Admin-Rechte, Startmenü, „Installierte Apps“) und ein portables ZIP.
 - CI bei jedem Push/PR auf `windows-latest`: fmt, clippy `-D warnings`, test (mit Replay-Fixtures)
   und ein stiller Installationstest des Setups (`scripts/installer-test.ps1`).
-- Release-Workflow bei Tag `v*`: Release-Build, Setup, Exes als ZIP, SHA256-Prüfsummen,
-  signierte Update-Datei, GitHub Release mit Changelog.
+- Release-Workflow bei Tag `v*`: Release-Build, GitHub Release mit Changelog und **genau drei
+  Dateien**: Setup, portables ZIP, signierte `update.txt`. Keine einzelnen Exes, keine
+  Prüfsummendatei (GitHub zeigt die SHA-256 je Datei); die Release-Seite soll übersichtlich bleiben.
+- Der Updater lädt das Setup und startet es mit `--update`; es aktualisiert installierte Kopien
+  vollständig und portable nur in ihren Dateien.
 - README auf Deutsch und Englisch mit Download-Link, Gerätetabelle, Hinweis auf die
   SmartScreen-Warnung und dem Hinweis, Synapse/G HUB/Options+ vorher zu beenden.
 - Issue-Vorlagen: Bug-Report und „Neues Gerät unterstützen“ (mit Report aus dem Mitschnitt-Werkzeug).

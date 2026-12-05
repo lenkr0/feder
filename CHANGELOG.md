@@ -20,9 +20,16 @@ All notable changes to Feder are documented here. The format follows
 
 ### Changed
 
-- An update through Feder's own updater also updates the version shown under
-  "Installed apps".
-- CI installs and removes Feder with the setup on every push.
+- Releases carry only three files: the setup, the portable ZIP and
+  `update.txt`. The single exes, `update.sig` and `SHA256SUMS.txt` are gone
+  (GitHub shows the SHA-256 of every file).
+- Updates load the release's setup and let it replace the files: an
+  installed copy is updated fully (including the version under "Installed
+  apps"), a portable copy only gets its program files replaced. The setup
+  shows the progress and any error and starts Feder again.
+- `update.txt` (format 2) describes the setup and carries its signature as
+  the last line. Feder 0.1.0 cannot read it: update 0.1.0 once by hand.
+- CI installs, updates and removes Feder with the setup on every push.
 
 ## [0.1.0] - 2026-12-04
 
