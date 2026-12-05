@@ -64,22 +64,6 @@ impl Canvas {
         dst[3] = out_a;
     }
 
-    /// Fills an axis-aligned rectangle with exact (anti-aliased) edge coverage.
-    pub fn fill_rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, rgb: Rgb, alpha: f32) {
-        if x1 <= x0 || y1 <= y0 {
-            return;
-        }
-        let (ys, ye) = (y0.floor().max(0.0) as u32, y1.ceil() as u32);
-        let (xs, xe) = (x0.floor().max(0.0) as u32, x1.ceil() as u32);
-        for y in ys..ye.min(self.size) {
-            let cy = (y1.min(y as f32 + 1.0) - y0.max(y as f32)).max(0.0);
-            for x in xs..xe.min(self.size) {
-                let cx = (x1.min(x as f32 + 1.0) - x0.max(x as f32)).max(0.0);
-                self.blend(x, y, rgb, alpha * cx * cy);
-            }
-        }
-    }
-
     /// Draws a coverage mask with its top-left corner at (ox, oy).
     pub fn draw_mask(&mut self, mask: &Mask, ox: u32, oy: u32, rgb: Rgb) {
         for y in 0..mask.height {
@@ -87,6 +71,59 @@ impl Canvas {
                 let a = mask.alpha[(y * mask.width + x) as usize];
                 if a > 0 {
                     self.blend(ox + x, oy + y, rgb, f32::from(a) / 255.0);
+                }
+            }
+        }
+    }
+
+    /// Fills the part of the pill (rectangle with fully rounded ends) from
+    /// `x0` to `x1` that lies left of `clip`, with 4×4 supersampling.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fill_pill(
+        &mut self,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        clip: f32,
+        rgb: Rgb,
+        alpha: f32,
+    ) {
+        if x1 <= x0 || y1 <= y0 || clip <= x0 {
+            return;
+        }
+        let r = (y1 - y0) / 2.0;
+        let cy = y0 + r;
+        let inside = |px: f32, py: f32| {
+            if px < x0 || px > x1.min(clip) || py < y0 || py > y1 {
+                return false;
+            }
+            let cx = px.clamp(x0 + r, (x1 - r).max(x0 + r));
+            (px - cx).powi(2) + (py - cy).powi(2) <= r * r
+        };
+        const N: u32 = 4;
+        let (ys, ye) = (
+            y0.floor().max(0.0) as u32,
+            (y1.ceil() as u32).min(self.size),
+        );
+        let (xs, xe) = (
+            x0.floor().max(0.0) as u32,
+            (x1.min(clip).ceil() as u32).min(self.size),
+        );
+        for y in ys..ye {
+            for x in xs..xe {
+                let mut hits = 0;
+                for sy in 0..N {
+                    for sx in 0..N {
+                        let px = x as f32 + (sx as f32 + 0.5) / N as f32;
+                        let py = y as f32 + (sy as f32 + 0.5) / N as f32;
+                        if inside(px, py) {
+                            hits += 1;
+                        }
+                    }
+                }
+                if hits > 0 {
+                    self.blend(x, y, rgb, alpha * hits as f32 / (N * N) as f32);
                 }
             }
         }
@@ -138,12 +175,14 @@ impl Canvas {
     }
 }
 
-/// Lays out a battery icon: the level as large digits on top and a thin level
-/// bar at the bottom. The bar turns green while charging and red when low.
+/// Lays out a battery icon in the look of the configuration window: the
+/// level as large digits (Inter) on top and a rounded level bar at the
+/// bottom. The bar turns green while charging, amber at 30 % and red when
+/// low.
 pub fn battery(size: u32, icon: &BatteryIcon, palette: &Palette, text: &TextRenderer) -> Canvas {
     let mut canvas = Canvas::new(size);
     let s = size as f32;
-    let bar_h = (s / 8.0).round().max(2.0);
+    let bar_h = (s / 7.0).round().max(2.0);
     let gap = (s / 16.0).floor().max(1.0);
     let text_h = (s - bar_h - gap) as u32;
 
@@ -164,7 +203,7 @@ pub fn battery(size: u32, icon: &BatteryIcon, palette: &Palette, text: &TextRend
     let inset = (s / 16.0).floor();
     let (x0, x1) = (inset, s - inset);
     let (y0, y1) = (s - bar_h, s);
-    canvas.fill_rect(x0, y0, x1, y1, palette.foreground, 0.3);
+    canvas.fill_pill(x0, y0, x1, y1, x1, palette.foreground, TRACK_ALPHA);
     if let Some(p) = icon.percent {
         let fill_color = if icon.on_power {
             palette.success
@@ -175,8 +214,10 @@ pub fn battery(size: u32, icon: &BatteryIcon, palette: &Palette, text: &TextRend
         } else {
             palette.foreground
         };
-        let fill_w = (x1 - x0) * f32::from(p.min(100)) / 100.0;
-        canvas.fill_rect(x0, y0, x0 + fill_w, y1, fill_color, 1.0);
+        // A low level still shows as a dot of colour.
+        let fill_w =
+            ((x1 - x0) * f32::from(p.min(100)) / 100.0).max(if p > 0 { bar_h } else { 0.0 });
+        canvas.fill_pill(x0, y0, x1, y1, x0 + fill_w, fill_color, 1.0);
     }
 
     if icon.stale {
@@ -185,43 +226,118 @@ pub fn battery(size: u32, icon: &BatteryIcon, palette: &Palette, text: &TextRend
     canvas
 }
 
-/// The Feder logo: a feather lying diagonally.
+/// Opacity of the empty part of the level bar (like the window's muted track).
+const TRACK_ALPHA: f32 = 0.25;
+
+/// The Feder logo: the feather of the configuration window.
 pub fn logo(size: u32, palette: &Palette) -> Canvas {
     let mut canvas = Canvas::new(size);
-    canvas.fill_shape(4, palette.foreground, feather);
+    // The feather spans about 3..22 × 2.6..21.5 of its 24-unit view box.
+    canvas.fill_shape(4, palette.foreground, |u, v| {
+        even_odd(FEATHER, 12.5 + (u - 0.5) * 21.0, 12.05 + (v - 0.5) * 21.0)
+    });
     canvas
 }
 
-/// Feather shape in unit coordinates: a quill from bottom left to top right
-/// with an asymmetric vane and two notches.
-fn feather(x: f32, y: f32) -> bool {
-    const BASE: (f32, f32) = (0.14, 0.92);
-    const TIP: (f32, f32) = (0.88, 0.10);
-    let (dx, dy) = (TIP.0 - BASE.0, TIP.1 - BASE.1);
-    let len = dx.hypot(dy);
-    let (ux, uy) = (dx / len, dy / len);
-    let (px, py) = (x - BASE.0, y - BASE.1);
-    let t = (px * ux + py * uy) / len;
-    let s = (px * -uy + py * ux) / len;
-    if !(0.0..=1.0).contains(&t) {
-        return false;
+/// The feather from `crates/feder-config/ui/feather.svg`, flattened into
+/// polygons (view box 0..24); the second one is the slit along the quill.
+const FEATHER: &[&[(f32, f32)]] = &[
+    &[
+        (20.60, 2.60),
+        (19.76, 2.66),
+        (18.93, 2.76),
+        (18.12, 2.90),
+        (17.33, 3.08),
+        (16.56, 3.29),
+        (15.81, 3.55),
+        (15.08, 3.84),
+        (14.37, 4.17),
+        (13.69, 4.54),
+        (13.03, 4.94),
+        (12.40, 5.37),
+        (11.80, 5.84),
+        (11.23, 6.34),
+        (10.68, 6.87),
+        (10.17, 7.43),
+        (9.70, 8.03),
+        (9.25, 8.65),
+        (8.84, 9.31),
+        (8.47, 9.99),
+        (8.14, 10.70),
+        (7.84, 11.44),
+        (7.59, 12.20),
+        (7.37, 12.99),
+        (7.20, 13.80),
+        (6.70, 16.60),
+        (3.20, 20.10),
+        (3.08, 20.28),
+        (3.01, 20.48),
+        (2.99, 20.69),
+        (3.02, 20.90),
+        (3.10, 21.10),
+        (3.23, 21.27),
+        (3.40, 21.40),
+        (3.60, 21.48),
+        (3.81, 21.51),
+        (4.02, 21.49),
+        (4.22, 21.42),
+        (4.40, 21.30),
+        (7.90, 17.80),
+        (10.70, 17.30),
+        (11.51, 17.13),
+        (12.30, 16.91),
+        (13.06, 16.66),
+        (13.80, 16.36),
+        (14.51, 16.03),
+        (15.19, 15.66),
+        (15.85, 15.25),
+        (16.47, 14.80),
+        (17.07, 14.33),
+        (17.63, 13.82),
+        (18.16, 13.27),
+        (18.66, 12.70),
+        (19.13, 12.10),
+        (19.56, 11.47),
+        (19.96, 10.81),
+        (20.33, 10.13),
+        (20.66, 9.42),
+        (20.95, 8.69),
+        (21.21, 7.94),
+        (21.42, 7.17),
+        (21.60, 6.38),
+        (21.74, 5.57),
+        (21.84, 4.74),
+        (21.90, 3.90),
+        (21.90, 3.73),
+        (21.88, 3.55),
+        (21.83, 3.39),
+        (21.76, 3.23),
+        (21.67, 3.08),
+        (21.55, 2.95),
+        (21.42, 2.83),
+        (21.27, 2.74),
+        (21.11, 2.67),
+        (20.95, 2.62),
+        (20.77, 2.60),
+        (20.60, 2.60),
+    ],
+    &[(8.40, 16.20), (17.10, 7.50), (17.60, 8.00), (8.90, 16.70)],
+];
+
+/// Even-odd point-in-polygon test over all `polygons`.
+fn even_odd(polygons: &[&[(f32, f32)]], x: f32, y: f32) -> bool {
+    let mut inside = false;
+    for poly in polygons {
+        let mut j = poly.len() - 1;
+        for i in 0..poly.len() {
+            let ((xi, yi), (xj, yj)) = (poly[i], poly[j]);
+            if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+            j = i;
+        }
     }
-    if s.abs() < 0.03 && t < 0.97 {
-        return true;
-    }
-    const VANE_START: f32 = 0.2;
-    if t < VANE_START {
-        return false;
-    }
-    let k = (t - VANE_START) / (1.0 - VANE_START);
-    let profile = (std::f32::consts::PI * k.powf(0.7)).sin();
-    let half_width = if s > 0.0 { 0.21 } else { 0.15 } * profile;
-    if s.abs() > half_width {
-        return false;
-    }
-    let notch_a = s > 0.04 && ((t + 0.8 * s) - 0.58).abs() < 0.035;
-    let notch_b = s < -0.04 && ((t - 0.8 * s) - 0.42).abs() < 0.03;
-    !(notch_a || notch_b)
+    inside
 }
 
 #[cfg(test)]
@@ -265,13 +381,13 @@ mod tests {
         // Full bar is opaque from inset to inset.
         assert!((full.alpha_at(8, 15) - 1.0).abs() < 1e-3);
         // Empty bar shows only the faint track.
-        assert!((empty.alpha_at(8, 15) - 0.3).abs() < 1e-3);
+        assert!((empty.alpha_at(8, 15) - TRACK_ALPHA).abs() < 1e-3);
     }
 
     #[test]
     fn text_is_centered_above_the_bar() {
         let c = battery(32, &icon(87), &Theme::Light.palette(), &block_text);
-        // Bar is 4 px, gap 2 px → text area 26 px; block is 16×13 → x 8..24, y 6..19.
+        // Bar is 5 px, gap 2 px → text area 25 px; block is 16×12 → x 8..24, y 6..18.
         assert_eq!(c.alpha_at(8, 6), 1.0);
         assert_eq!(c.alpha_at(7, 6), 0.0);
         assert_eq!(c.alpha_at(8, 5), 0.0);

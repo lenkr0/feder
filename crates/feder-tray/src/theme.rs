@@ -9,7 +9,8 @@ pub enum Theme {
     Light,
 }
 
-/// Icon colors, taken from the Fluent (Windows 11) system palette.
+/// Icon colors: the zinc and status colors of the configuration window
+/// (shadcn/ui), slightly lighter for the red on a dark taskbar.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
     pub foreground: Rgb,
@@ -31,16 +32,16 @@ impl Theme {
     pub fn palette(self) -> Palette {
         match self {
             Theme::Dark => Palette {
-                foreground: [0xFF, 0xFF, 0xFF],
-                critical: [0xFF, 0x99, 0xA4],
-                caution: [0xFC, 0xE1, 0x00],
-                success: [0x6C, 0xCB, 0x5F],
+                foreground: [0xFA, 0xFA, 0xFA],
+                critical: [0xF8, 0x71, 0x71],
+                caution: [0xEA, 0xB3, 0x08],
+                success: [0x22, 0xC5, 0x5E],
             },
             Theme::Light => Palette {
-                foreground: [0x1B, 0x1B, 0x1B],
-                critical: [0xC4, 0x2B, 0x1C],
-                caution: [0x9D, 0x5D, 0x00],
-                success: [0x0F, 0x7B, 0x0F],
+                foreground: [0x18, 0x18, 0x1B],
+                critical: [0xDC, 0x26, 0x26],
+                caution: [0xCA, 0x8A, 0x04],
+                success: [0x16, 0xA3, 0x4A],
             },
         }
     }

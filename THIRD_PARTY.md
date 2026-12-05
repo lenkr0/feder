@@ -18,6 +18,7 @@ source, license and the files it went into.
 | Font | License | Used in |
 |---|---|---|
 | [Inter](https://github.com/rsms/inter) 4.1 (Regular, Medium, SemiBold; cut down to Latin characters, family names unified) | SIL Open Font License 1.1 (`crates/feder-config/ui/fonts/OFL.txt`) | `feder-config` |
+| [Inter](https://github.com/rsms/inter) 4.1 Bold, digits and "?" only, tabular figures frozen, renamed "Feder Digits" (`scripts/make-digits.py`) | SIL Open Font License 1.1 (`crates/feder-tray/assets/OFL.txt`) | `feder-tray` (battery digits in the tray icons) |
 
 ## Libraries in the release binaries
 

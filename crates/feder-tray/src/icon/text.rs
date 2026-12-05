@@ -1,22 +1,56 @@
-//! Renders digits with a real font (Segoe UI) through GDI and returns the
-//! anti-aliased coverage as a [`Mask`]. The font size is chosen so that the
-//! inked pixels fill the available box as much as possible.
+//! Renders digits through GDI and returns the anti-aliased coverage as a
+//! [`Mask`]. The font is Inter, the typeface of the configuration window:
+//! an 8 KB subset with just the digits (tabular) and "?", loaded privately
+//! for this process. The font size is chosen so that the inked pixels fill
+//! the available box as much as possible.
 
 use std::ffi::c_void;
 use std::ptr;
+use std::sync::OnceLock;
 
 use feder_win::to_wide;
 use windows_sys::Win32::Graphics::Gdi::{
-    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, FF_DONTCARE, FW_BOLD, GdiFlush, OUT_TT_PRECIS,
-    SelectObject, SetBkMode, SetTextColor, TRANSPARENT, TextOutW,
+    ANTIALIASED_QUALITY, AddFontMemResourceEx, BI_RGB, BITMAPINFO, BITMAPINFOHEADER,
+    CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET,
+    DEFAULT_PITCH, DIB_RGB_COLORS, DeleteDC, DeleteObject, FF_DONTCARE, FW_BOLD, FW_NORMAL,
+    GdiFlush, OUT_TT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT, TextOutW,
 };
 
 use super::render::Mask;
 
-const FACE: &str = "Segoe UI";
+/// Family name of the digit subset (renamed from Inter, so an installed
+/// Inter never gets in the way).
+const FACE: &str = "Feder Digits";
+/// Inter Bold, digits and "?" only; see THIRD_PARTY.md.
+static DIGITS: &[u8] = include_bytes!("../../assets/FederDigits-Bold.ttf");
+/// If the subset cannot be loaded.
+const FALLBACK: &str = "Segoe UI";
 const MARGIN: i32 = 4;
+
+/// The face and weight to draw with, loading the subset on first use.
+fn face() -> (&'static str, i32) {
+    static LOADED: OnceLock<bool> = OnceLock::new();
+    let loaded = *LOADED.get_or_init(|| {
+        let mut count = 0u32;
+        // SAFETY: `DIGITS` is a valid font file; Windows copies the data and
+        // keeps the font private to this process until it exits.
+        let handle = unsafe {
+            AddFontMemResourceEx(
+                DIGITS.as_ptr().cast::<c_void>(),
+                DIGITS.len() as u32,
+                ptr::null(),
+                // Windows writes the number of fonts here.
+                (&raw mut count).cast_const(),
+            )
+        };
+        !handle.is_null() && count > 0
+    });
+    if loaded {
+        (FACE, FW_NORMAL as i32)
+    } else {
+        (FALLBACK, FW_BOLD as i32)
+    }
+}
 
 /// Renders `text` within `max_w` × `max_h`.
 ///
@@ -117,7 +151,8 @@ impl Surface {
         pixels.fill(0);
         let wide: Vec<u16> = text.encode_utf16().collect();
         let len = i32::try_from(wide.len()).unwrap_or(0);
-        let face = to_wide(FACE);
+        let (name, weight) = face();
+        let face = to_wide(name);
         // SAFETY: plain font creation; the font is deselected and deleted below.
         unsafe {
             let font = CreateFontW(
@@ -125,7 +160,7 @@ impl Surface {
                 width,
                 0,
                 0,
-                FW_BOLD as i32,
+                weight,
                 0,
                 0,
                 0,
