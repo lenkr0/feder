@@ -35,8 +35,8 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart('v')
           ./scripts/installer-test.ps1 -Setup "dist/Feder-Setup-$version.exe"
 
-      # update.txt (version, sizes, SHA-256 of the exes) and update.sig
-      # (ECDSA P-256): Feder installs only updates signed with this key.
+      # update.txt: version, size and SHA-256 of the setup plus a signature
+      # line (ECDSA P-256). Feder installs only updates signed with this key.
       - name: Sign the update
         shell: pwsh
         env:
@@ -44,7 +44,7 @@ jobs:
         run: |
           if (-not $env:FEDER_UPDATE_KEY) { throw 'Secret FEDER_UPDATE_KEY is missing: Feder accepts no unsigned update' }
           $version = "${{ github.ref_name }}".TrimStart('v')
-          cargo run --release -p feder-win --example update-sign -- manifest $version dist dist
+          cargo run --release -p feder-win --example update-sign -- manifest $version "dist/Feder-Setup-$version.exe" dist/update.txt
           if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
 
       - name: Publish GitHub release
@@ -53,7 +53,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          # Feder-Setup-<version>.exe installs; the updater loads the other exes
-          # one by one; the ZIP is the portable version.
-          $files = @((Get-ChildItem dist/*.zip).FullName, 'dist/SHA256SUMS.txt', 'dist/update.txt', 'dist/update.sig') + (Get-ChildItem dist/*.exe).FullName
+          $version = $tag.TrimStart('v')
+          # Three files only: the setup (also what the updater loads), the
+          # portable ZIP and the signed update.txt.
+          $files = @("dist/Feder-Setup-$version.exe", (Get-ChildItem dist/*.zip).FullName, 'dist/update.txt')
           gh release create $tag @files --title "Feder $tag" --notes-file dist/release-notes.md

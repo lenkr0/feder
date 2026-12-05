@@ -7,7 +7,9 @@
     Installs to a temporary folder with a space in its name, without
     autostart and without starting Feder. Checks the files, the entry under
     "Installed apps" (HKCU), the Start menu shortcut, then uninstalls
-    silently and checks that everything is gone. Refuses to run if Feder is
+    silently and checks that everything is gone. Also updates a portable
+    copy the way Feder's updater does (--update) and checks that it stays
+    portable. Refuses to run if Feder is
     already installed, because the test uses the same registry entry and
     Start menu shortcut.
 
@@ -65,6 +67,27 @@ try {
     $code = Invoke-Quiet $Setup @('/S', '--no-autostart', '--no-start')
     Check ($code -eq 0) "silent update exits with 0 (got $code)"
     Check ((Get-ItemProperty $key).InstallLocation -eq $dir) 'update keeps the folder'
+
+    # Feder's updater on the installed copy.
+    $code = Invoke-Quiet $Setup @('/S', '--update', "--dir=`"$dir`"", '--no-start')
+    Check ($code -eq 0) "updater mode on the installation exits with 0 (got $code)"
+    Check ((Get-ItemProperty $key).InstallLocation -eq $dir) 'updater mode keeps the installation'
+
+    # Feder's updater on a portable copy: files replaced, nothing registered.
+    $portable = Join-Path $base 'Portable Feder'
+    New-Item -ItemType Directory -Force $portable | Out-Null
+    [IO.File]::WriteAllText((Join-Path $portable 'feder-tray.exe'), 'old')
+    [IO.File]::WriteAllText((Join-Path $portable 'README.md'), 'mine')
+    $code = Invoke-Quiet $Setup @('/S', '--update', "--dir=`"$portable`"", '--no-start')
+    Check ($code -eq 0) "portable update exits with 0 (got $code)"
+    Check ((Get-Item (Join-Path $portable 'feder-tray.exe')).Length -gt 1024) 'portable feder-tray.exe replaced'
+    Check (Test-Path (Join-Path $portable 'feder-config.exe')) 'portable feder-config.exe written'
+    Check (-not (Test-Path (Join-Path $portable 'uninstall.exe'))) 'portable copy gets no uninstaller'
+    Check (-not (Test-Path (Join-Path $portable 'feder.ico'))) 'portable copy gets no icon file'
+    Check ([IO.File]::ReadAllText((Join-Path $portable 'README.md')) -eq 'mine') 'portable copy keeps other files'
+    Check ((Get-ItemProperty $key).InstallLocation -eq $dir) 'portable update leaves the installation entry alone'
+    $code = Invoke-Quiet $Setup @('/S', '--update', "--dir=`"$base\nothing here`"", '--no-start')
+    Check ($code -ne 0) "updater mode refuses a folder without Feder (got $code)"
 
     $code = Invoke-Quiet (Join-Path $dir 'uninstall.exe') @('/S')
     Check ($code -eq 0) "silent uninstall exits with 0 (got $code)"

@@ -1,8 +1,9 @@
 <#
 .SYNOPSIS
-    Packages a Feder release: Feder-Setup-<version>.exe, a ZIP with all
-    executables and documents, SHA256 checksums and release notes taken
-    from CHANGELOG.md.
+    Packages a Feder release: Feder-Setup-<version>.exe, the portable ZIP
+    and release notes taken from CHANGELOG.md. The release workflow adds the
+    signed update.txt; nothing else goes into a release (GitHub shows the
+    SHA-256 of every file itself).
 
 .DESCRIPTION
     Expects a finished release build (cargo build --release, including
@@ -48,21 +49,17 @@ foreach ($doc in 'LICENSE', 'README.md', 'README.de.md', 'CHANGELOG.md', 'THIRD_
 $zip = Join-Path $dist "$name.zip"
 Compress-Archive -Path $stage -DestinationPath $zip
 
-# The setup: installs for the current user, Start menu, Installed apps.
+# The setup: installs for the current user, Start menu, Installed apps; it
+# is also what Feder's own updater loads.
 $setup = Join-Path $dist "Feder-Setup-$Version.exe"
 & (Join-Path $PSScriptRoot 'pack-setup.ps1') -BuildDir $release -Out $setup
 
-# Checksums for the setup, the ZIP and each executable inside it.
-$sums = @()
-foreach ($file in @($setup, $zip) + ($exes | ForEach-Object { Join-Path $stage $_ })) {
-    $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
-    $sums += "$hash  $(Split-Path -Leaf $file)"
-}
-$sums | Set-Content -Encoding ascii (Join-Path $dist 'SHA256SUMS.txt')
-
 # Release notes: the CHANGELOG section of this version.
 $lines = Get-Content (Join-Path $root 'CHANGELOG.md') -Encoding utf8
-$notes = @()
+$notes = @(
+    "**Download:** ``Feder-Setup-$Version.exe`` installs Feder for your user (Start menu, Installed apps, no admin rights). ``$name.zip`` is the portable version. ``update.txt`` is only for Feder's built-in updater.",
+    ''
+)
 $inside = $false
 foreach ($line in $lines) {
     if ($line -match '^## \[') {
@@ -73,14 +70,10 @@ foreach ($line in $lines) {
     }
     if ($inside) { $notes += $line }
 }
-if ($notes.Count -eq 0) { throw "CHANGELOG.md has no section for $Version" }
-$notes += ''
-$notes += '**Checksums (SHA256):** see `SHA256SUMS.txt`.'
+if ($notes.Count -le 2) { throw "CHANGELOG.md has no section for $Version" }
 $notes += ''
 $notes += 'The executables are not code-signed yet; Windows SmartScreen may warn on first start ("More info" -> "Run anyway").'
 $notes | Set-Content -Encoding utf8 (Join-Path $dist 'release-notes.md')
 
-# The exes also go into dist on their own: the updater loads them one by one.
-foreach ($exe in $exes) { Copy-Item (Join-Path $stage $exe) $dist }
 Remove-Item -Recurse -Force $stage
 Get-ChildItem $dist | Select-Object Name, @{ n = 'KB'; e = { [int]($_.Length / 1KB) } } | Format-Table -AutoSize
